@@ -23,6 +23,10 @@ final class OverlayPanelController {
     private static let notificationMeasuredContentPadding: CGFloat = 8
     private static let notificationEstimatedVerticalInsets: CGFloat = 36
     private static let openedEmptyStateHeight: CGFloat = 108
+    /// Must match the `VStack(spacing:)` of `IslandPanelView.openedContent`.
+    private static let openedContentStackSpacing: CGFloat = 8
+    /// First-render fallback for the hint before SwiftUI measures it: top padding 8 + one-line banner 34.
+    private static let hooksHintEstimatedHeight: CGFloat = 42
     private static let questionCardBaseHeight: CGFloat = 110
     private static let questionCardMaxHeight: CGFloat = 420
     // Completion card chrome breakdown (everything except the scrollable text):
@@ -530,6 +534,20 @@ final class OverlayPanelController {
     }
 
     private func openedContentHeight(for model: AppModel) -> CGFloat {
+        hooksHintHeight(for: model) + sessionContentHeight(for: model)
+    }
+
+    /// The install-hooks hint sits above the session list in `IslandPanelView.openedContent`,
+    /// outside every session measurement, so it is added here or the card below it clips.
+    private func hooksHintHeight(for model: AppModel) -> CGFloat {
+        guard !model.hasAnyInstalledAgent else { return 0 }
+        let hint = model.measuredHooksHintHeight > 0
+            ? model.measuredHooksHintHeight
+            : Self.hooksHintEstimatedHeight
+        return hint + Self.openedContentStackSpacing
+    }
+
+    private func sessionContentHeight(for model: AppModel) -> CGFloat {
         let now = Date.now
         let visibleSessions = openedVisibleSessions(
             sessions: model.islandListSessions

@@ -9,6 +9,13 @@ private struct NotificationContentHeightKey: PreferenceKey {
     }
 }
 
+private struct HooksHintHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 private struct ContentHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -446,6 +453,16 @@ struct IslandPanelView: View {
                 installHooksHint
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
+                    .background(
+                        GeometryReader { geo in
+                            Color.clear.preference(key: HooksHintHeightKey.self, value: geo.size.height)
+                        }
+                    )
+                    .onPreferenceChange(HooksHintHeightKey.self) { height in
+                        if height > 0 {
+                            model.measuredHooksHintHeight = height
+                        }
+                    }
             }
 
             if model.shouldShowSessionBootstrapPlaceholder {
