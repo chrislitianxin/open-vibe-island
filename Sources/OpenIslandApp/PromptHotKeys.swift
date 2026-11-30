@@ -47,9 +47,12 @@ struct PromptHotKeyPlan: Equatable {
     ) -> PromptHotKeyPlan? {
         guard isEnabled, notchStatus == .opened, isPointerOverIsland else { return nil }
 
-        guard let target = target(surfaceSessionID: surfaceSessionID, state: state, listSessions: listSessions) else {
-            return nil
+        let target = if let surfaceSessionID {
+            state.session(id: surfaceSessionID)
+        } else {
+            listSessions.first { $0.phase.requiresAttention }
         }
+        guard let target else { return nil }
 
         var actions: [PromptHotKeyAction] = []
         switch target.phase {
@@ -65,17 +68,6 @@ struct PromptHotKeyPlan: Equatable {
         }
 
         return actions.isEmpty ? nil : PromptHotKeyPlan(sessionID: target.id, actions: actions)
-    }
-
-    static func target(
-        surfaceSessionID: String?,
-        state: SessionState,
-        listSessions: [AgentSession]
-    ) -> AgentSession? {
-        if let surfaceSessionID {
-            return state.session(id: surfaceSessionID)
-        }
-        return listSessions.first { $0.phase.requiresAttention }
     }
 
     /// Option indices that one keypress can answer: a single single-select

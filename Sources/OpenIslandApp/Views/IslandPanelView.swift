@@ -538,16 +538,6 @@ struct IslandPanelView: View {
         model.islandSurface.sessionID
     }
 
-    /// The session `PromptHotKeyCoordinator` binds ⌘ keys to; only its card shows the hints.
-    private var shortcutHintSessionID: String? {
-        guard model.promptHotKeysEnabled else { return nil }
-        return PromptHotKeyPlan.target(
-            surfaceSessionID: model.islandSurface.sessionID,
-            state: model.state,
-            listSessions: model.islandListSessions
-        )?.id
-    }
-
     /// Whether the panel was opened by a notification (show only actionable session + footer).
     private var isNotificationMode: Bool {
         model.notchOpenReason == .notification && actionableSessionID != nil
@@ -623,7 +613,6 @@ struct IslandPanelView: View {
                     presentation: .notification,
                     sideInset: sessionListSideInset,
                     lang: model.lang,
-                    showsShortcutHints: session.id == shortcutHintSessionID,
                     onApprove: { model.approvePermission(for: session.id, action: $0) },
                     onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                     onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -665,7 +654,6 @@ struct IslandPanelView: View {
                                 isInteractive: model.notchStatus == .opened,
                                 sideInset: sessionListSideInset,
                                 lang: model.lang,
-                                showsShortcutHints: session.id == shortcutHintSessionID,
                                 onApprove: { model.approvePermission(for: session.id, action: $0) },
                                 onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                                 onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -716,7 +704,6 @@ struct IslandPanelView: View {
                         isInteractive: model.notchStatus == .opened,
                         sideInset: sessionListSideInset,
                         lang: model.lang,
-                        showsShortcutHints: session.id == shortcutHintSessionID,
                         onApprove: { model.approvePermission(for: session.id, action: $0) },
                         onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                         onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -1278,7 +1265,6 @@ private struct IslandSessionRow: View {
     var presentation: IslandSessionRowPresentation = .list
     var sideInset: CGFloat = 16
     var lang: LanguageManager = .shared
-    var showsShortcutHints = false
     var onApprove: ((ApprovalAction) -> Void)?
     var onAnswer: ((QuestionPromptResponse) -> Void)?
     var onReply: ((String) -> Void)?
@@ -1755,20 +1741,10 @@ private struct IslandSessionRow: View {
             )
 
             HStack(spacing: 8) {
-                Button { onApprove?(.deny) } label: {
-                    ShortcutHintLabel(
-                        title: session.permissionRequest?.secondaryActionTitle ?? lang.t("approval.deny"),
-                        shortcut: showsShortcutHints ? "⌘N" : nil
-                    )
-                }
-                .buttonStyle(IslandActionButtonStyle(kind: .secondary, expands: true))
-                Button { onApprove?(.allowOnce) } label: {
-                    ShortcutHintLabel(
-                        title: session.permissionRequest?.primaryActionTitle ?? lang.t("approval.allowOnce"),
-                        shortcut: showsShortcutHints ? "⌘Y" : nil
-                    )
-                }
-                .buttonStyle(IslandActionButtonStyle(kind: .warning, expands: true))
+                Button(session.permissionRequest?.secondaryActionTitle ?? lang.t("approval.deny")) { onApprove?(.deny) }
+                    .buttonStyle(IslandActionButtonStyle(kind: .secondary, expands: true))
+                Button(session.permissionRequest?.primaryActionTitle ?? lang.t("approval.allowOnce")) { onApprove?(.allowOnce) }
+                    .buttonStyle(IslandActionButtonStyle(kind: .warning, expands: true))
                 if let toolName = session.permissionRequest?.toolName {
                     Button(lang.t("approval.alwaysAllow", toolName)) {
                         let rule = ClaudePermissionRuleValue(toolName: toolName)
@@ -1791,9 +1767,6 @@ private struct IslandSessionRow: View {
         StructuredQuestionPromptView(
             prompt: session.questionPrompt,
             lang: lang,
-            shortcutOptionIndices: showsShortcutHints
-                ? Set(PromptHotKeyPlan.optionIndices(for: session.questionPrompt))
-                : [],
             onAnswer: { onAnswer?($0) }
         )
     }
@@ -2147,7 +2120,6 @@ private struct IslandSessionRow: View {
 private struct StructuredQuestionPromptView: View {
     let prompt: QuestionPrompt?
     var lang: LanguageManager = .shared
-    var shortcutOptionIndices: Set<Int> = []
     let onAnswer: (QuestionPromptResponse) -> Void
 
     @State private var selections: [String: Set<String>] = [:]
@@ -2237,10 +2209,10 @@ private struct StructuredQuestionPromptView: View {
                 toggle(option: option.label, for: question)
             } label: {
                 HStack(spacing: 10) {
-                    Text(shortcutOptionIndices.contains(optionIndex) ? "⌘\(optionIndex + 1)" : "\(optionIndex + 1)")
+                    Text("\(optionIndex + 1)")
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundStyle(isSelected ? .black.opacity(0.82) : V6Palette.paper.opacity(0.42))
-                        .frame(width: shortcutOptionIndices.isEmpty ? 22 : 30, height: 20)
+                        .frame(width: 22, height: 20)
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(isSelected ? V6Palette.paper.opacity(0.88) : Color.white.opacity(0.045))
@@ -2641,22 +2613,6 @@ private struct IslandCompactButtonStyle: ButtonStyle {
                 in: Capsule()
             )
             .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}
-
-private struct ShortcutHintLabel: View {
-    let title: String
-    let shortcut: String?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-            if let shortcut {
-                Text(shortcut)
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .opacity(0.55)
-            }
-        }
     }
 }
 
