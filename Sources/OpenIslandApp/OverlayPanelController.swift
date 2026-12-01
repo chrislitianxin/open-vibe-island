@@ -23,6 +23,10 @@ final class OverlayPanelController {
     private static let notificationMeasuredContentPadding: CGFloat = 8
     private static let notificationEstimatedVerticalInsets: CGFloat = 36
     private static let openedEmptyStateHeight: CGFloat = 108
+    /// `IslandPanelView.sessionSectionHeader`: 10 top + 7 bottom padding + one 10.5pt line.
+    private static let sectionHeaderHeight: CGFloat = 31
+    /// The question bubble under a waiting row's title, up to two lines.
+    private static let waitingQuestionHeight: CGFloat = 40
     private static let questionCardBaseHeight: CGFloat = 110
     private static let questionCardMaxHeight: CGFloat = 420
     // Completion card chrome breakdown (everything except the scrollable text):
@@ -570,7 +574,12 @@ final class OverlayPanelController {
 
         let rowsHeight = rowHeights.reduce(CGFloat.zero, +)
         let spacingHeight = CGFloat(max(0, rowHeights.count - 1)) * Self.openedRowSpacing
-        let listHeight = rowsHeight + spacingHeight
+        let sectionHeadersHeight = model.islandSessionGroup == .none
+            ? 0
+            : CGFloat(model.islandSessionSections.count) * Self.sectionHeaderHeight
+        let questionsHeight = CGFloat(visibleSessions.filter { model.isWaitingOnUser($0) }.count)
+            * Self.waitingQuestionHeight
+        let listHeight = rowsHeight + spacingHeight + sectionHeadersHeight + questionsHeight
         // Cap to match AutoHeightScrollView's maxHeight in IslandPanelView.
         let cappedListHeight = min(listHeight, Self.maxSessionListHeight)
         return cappedListHeight + Self.openedContentVerticalInsets

@@ -1417,6 +1417,14 @@ final class ProcessMonitoringCoordinator {
             return "codex.app:thread:\(disambiguator.lowercased())"
         }
 
+        // Claude Desktop sessions have no TTY and usually share a working
+        // directory, so the cwd fallback below would fold them into one row.
+        if terminalApp == "Claude.app",
+           let claudeSessionID = jumpTarget.claudeSessionID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !claudeSessionID.isEmpty {
+            return "claude.app:session:\(claudeSessionID.lowercased())"
+        }
+
         if let terminalSessionID = jumpTarget.terminalSessionID?
             .trimmingCharacters(in: .whitespacesAndNewlines),
            !terminalSessionID.isEmpty {

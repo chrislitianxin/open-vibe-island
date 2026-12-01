@@ -24,6 +24,7 @@ enum AgentGridCell: Equatable {
 enum IslandRightSlotContent: Equatable {
     case count(Int)              // "×N" badge
     case agents([AgentGridCell]) // balanced grid, one tile per session
+    case waiting(count: Int, oldestAge: String) // sessions waiting on the user
 }
 
 // MARK: - Right-slot renderers
@@ -41,6 +42,17 @@ struct V6RightSlotView: View {
                 .foregroundStyle(V6Palette.paper.opacity(0.72))
         case .agents(let cells):
             AgentsGridBody(cells: cells)
+        case let .waiting(count, oldestAge):
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(IslandDesignPalette.Status.waitingForAnswer)
+                    .frame(width: 6, height: 6)
+                Text("\(count) · \(oldestAge)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
+            }
         }
     }
 
@@ -61,6 +73,9 @@ struct V6RightSlotView: View {
             let maxRow = rows.max() ?? 0
             let geom = cellGeometry(rowCount: rows.count)
             return CGFloat(maxRow) * geom.cell + CGFloat(max(0, maxRow - 1)) * geom.gap
+        case let .waiting(count, oldestAge):
+            // Dot (6) + spacing (4) + text at 11pt mono ≈ 7.2pt/char.
+            return 10 + CGFloat(Double("\(count) · \(oldestAge)".count) * 7.2)
         }
     }
 
@@ -322,11 +337,13 @@ enum V6ClosedLayout: Equatable {
 private enum RightSlotKey: Hashable {
     case count(Int)
     case agents(Int)
+    case waiting(Int, String)
 
     init(_ content: IslandRightSlotContent) {
         switch content {
         case .count(let n):    self = .count(n)
         case .agents(let cs):  self = .agents(cs.count)
+        case let .waiting(n, age): self = .waiting(n, age)
         }
     }
 }

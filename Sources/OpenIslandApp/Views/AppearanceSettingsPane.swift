@@ -138,6 +138,7 @@ struct AppearanceSettingsPane: View {
             usageDisplaySection
             stateIndicatorSection
             sessionGroupSection
+            parkedGroupsSection
             sessionSortSection
             staleThresholdSection
         }
@@ -443,6 +444,38 @@ struct AppearanceSettingsPane: View {
         }
     }
 
+    // MARK: - Parked Claude Desktop groups
+
+    @ViewBuilder
+    private var parkedGroupsSection: some View {
+        let groups = model.desktopSidebar.snapshot.groups
+        if editingPreferences.sessionGroup == .sidebar, !groups.isEmpty {
+            sectionHeader(
+                title: lang.t("settings.appearance.parkedGroups.title"),
+                note: lang.t("settings.appearance.parkedGroups.note")
+            )
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(groups) { group in
+                    Toggle(isOn: Binding(
+                        get: { model.parkedDesktopGroupIDs.contains(group.id) },
+                        set: { parked in
+                            if parked {
+                                model.parkedDesktopGroupIDs.insert(group.id)
+                            } else {
+                                model.parkedDesktopGroupIDs.remove(group.id)
+                            }
+                        }
+                    )) {
+                        Text(group.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.white.opacity(0.82))
+                    }
+                    .toggleStyle(.checkbox)
+                }
+            }
+        }
+    }
+
     // MARK: - 05 · Session sorting
 
     @ViewBuilder
@@ -604,6 +637,7 @@ struct AppearanceSettingsPane: View {
         case .state:   lang.t("settings.appearance.sessionGroup.state")
         case .agent:   lang.t("settings.appearance.sessionGroup.agent")
         case .project: lang.t("settings.appearance.sessionGroup.project")
+        case .sidebar: lang.t("settings.appearance.sessionGroup.sidebar")
         }
     }
 
@@ -690,7 +724,7 @@ struct AppearanceSettingsPane: View {
                 guard !groupItems.isEmpty else { return nil }
                 return AppearanceSessionPreviewSection(id: agent, title: agent, items: groupItems)
             }
-        case .project:
+        case .project, .sidebar:
             let groups = ["open-island", "website", "docs"]
             return groups.compactMap { project in
                 let groupItems = items.filter { $0.project == project }
@@ -1488,6 +1522,9 @@ private struct SessionGroupPreview: View {
             case .project:
                 groupBlock(width: 76)
                 groupBlock(width: 46)
+            case .sidebar:
+                groupBlock(width: 60)
+                groupBlock(width: 60)
             }
         }
         .frame(width: 84, alignment: .leading)

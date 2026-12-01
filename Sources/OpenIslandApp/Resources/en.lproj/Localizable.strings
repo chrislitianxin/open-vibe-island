@@ -230,3 +230,11 @@
 
 /* Window Titles */
 "window.settings" = "Open Island Settings";
+
+"island.section.ungrouped" = "Not in a group";
+"island.section.parked" = "Parked";
+"island.section.waitingCount" = "%lld waiting";
+"island.section.runningCount" = "%lld running";
+"settings.appearance.sessionGroup.sidebar" = "Claude sidebar";
+"settings.appearance.parkedGroups.title" = "Parked groups";
+"settings.appearance.parkedGroups.note" = "Sessions in a parked group never play a sound or open the island. They fold into one section at the bottom of the list.";
