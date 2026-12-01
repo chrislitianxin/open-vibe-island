@@ -8,8 +8,8 @@ private let overlayLog = Logger(subsystem: "app.openisland", category: "overlay"
 
 @MainActor
 final class OverlayPanelController {
-    private static let preferredNotchOpenedPanelWidth: CGFloat = 540
-    private static let preferredTopBarOpenedPanelWidth: CGFloat = 520
+    private static let preferredNotchOpenedPanelWidth: CGFloat = 600
+    private static let preferredTopBarOpenedPanelWidth: CGFloat = 580
     private static let preferredNotificationPanelWidth: CGFloat = 620
     private static let openedContentWidthPadding: CGFloat = 0
     private static let openedContentBottomPadding: CGFloat = 0

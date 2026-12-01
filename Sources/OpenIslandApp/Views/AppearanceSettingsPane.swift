@@ -926,7 +926,7 @@ private struct SessionListPanelPreview: View {
     }
 
     private var preferredPanelWidth: CGFloat {
-        profile == .notch ? 540 : 520
+        profile == .notch ? 600 : 580
     }
 
     private func panel(width: CGFloat) -> some View {
