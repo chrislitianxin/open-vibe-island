@@ -534,6 +534,17 @@ final class OverlayPanelController {
     }
 
     private func openedContentHeight(for model: AppModel) -> CGFloat {
+        let isNotificationOpen = model.notchOpenReason == .notification && model.islandSurface.sessionID != nil
+        guard model.deskTabEnabled, !isNotificationOpen else {
+            return sessionsContentHeight(for: model)
+        }
+        if model.islandPanelTab == .desk {
+            return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(for: model.desk.result)
+        }
+        return IslandPanelView.panelTabSwitchHeight + sessionsContentHeight(for: model)
+    }
+
+    private func sessionsContentHeight(for model: AppModel) -> CGFloat {
         let now = Date.now
         let visibleSessions = openedVisibleSessions(
             sessions: model.islandListSessions

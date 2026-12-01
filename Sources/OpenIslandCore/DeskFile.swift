@@ -1,0 +1,153 @@
+import Foundation
+
+/// `~/.claude/agent-desk/desk.json`, written by the agent-desk producer
+/// (`desk.py`). Only schema 1 is understood. Fields the producer adds later are
+/// ignored; fields it may leave out are optional.
+public struct DeskFile: Codable, Equatable, Sendable {
+    public static let supportedSchema = 1
+
+    public struct Question: Codable, Equatable, Sendable {
+        public var hours: Double
+        public var kind: String?
+        public var question: String
+        public var title: String?
+        public var transcriptId: String?
+        public var sessionId: String?
+        public var link: String?
+        public var project: String?
+    }
+
+    public struct Project: Codable, Equatable, Sendable {
+        public var id: String
+        public var name: String
+        public var total: Int
+        public var done: Int
+        public var waiting: Int
+        public var running: Int
+        public var idle: Int
+    }
+
+    public struct PullRequest: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var action: String
+        public var idle: Double?
+        public var canMerge: Bool?
+    }
+
+    public struct Review: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var author: String?
+        public var age: Double?
+    }
+
+    public struct StaleGroup: Codable, Equatable, Sendable {
+        public var key: String
+        public var count: Int
+        public var repos: [String]?
+        public var idle: Double?
+        public var urls: [String]?
+    }
+
+    public struct RunningSession: Codable, Equatable, Sendable {
+        public var title: String?
+        public var sessionId: String?
+        public var cliSessionId: String?
+        public var link: String?
+    }
+
+    public var schema: Int
+    public var at: String
+    public var questions: [Question]
+    public var projects: [Project]
+    public var prs: [PullRequest]
+    public var inReview: Int
+    public var reviews: [Review]
+    public var reviewsMore: Int
+    public var stale: [StaleGroup]
+    public var staleTotal: Int
+    public var running: [RunningSession]
+    public var errors: [String]
+
+    public var builtAt: Date? { Self.parseTimestamp(at) }
+
+    public var reviewsOwed: Int { reviews.count + reviewsMore }
+
+    enum CodingKeys: String, CodingKey {
+        case schema, at, questions, projects, prs, inReview, reviews, reviewsMore
+        case stale, staleTotal, running, errors
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decode(Int.self, forKey: .schema)
+        at = try c.decodeIfPresent(String.self, forKey: .at) ?? ""
+        questions = try c.decodeIfPresent([Question].self, forKey: .questions) ?? []
+        projects = try c.decodeIfPresent([Project].self, forKey: .projects) ?? []
+        prs = try c.decodeIfPresent([PullRequest].self, forKey: .prs) ?? []
+        inReview = try c.decodeIfPresent(Int.self, forKey: .inReview) ?? 0
+        reviews = try c.decodeIfPresent([Review].self, forKey: .reviews) ?? []
+        reviewsMore = try c.decodeIfPresent(Int.self, forKey: .reviewsMore) ?? 0
+        stale = try c.decodeIfPresent([StaleGroup].self, forKey: .stale) ?? []
+        staleTotal = try c.decodeIfPresent(Int.self, forKey: .staleTotal) ?? 0
+        running = try c.decodeIfPresent([RunningSession].self, forKey: .running) ?? []
+        errors = try c.decodeIfPresent([String].self, forKey: .errors) ?? []
+    }
+
+    /// `desk.py` writes `datetime.isoformat()` in UTC, which carries six
+    /// fractional digits; `ISO8601DateFormatter` accepts at most three.
+    public static func parseTimestamp(_ value: String) -> Date? {
+        var text = value
+        if let dot = text.firstIndex(of: "."),
+           let zone = text[dot...].firstIndex(where: { $0 == "Z" || $0 == "+" || $0 == "-" }) {
+            let digits = text[text.index(after: dot)..<zone]
+            if digits.count > 3 {
+                text.replaceSubrange(text.index(after: dot)..<zone, with: digits.prefix(3))
+            }
+        }
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: text) { return date }
+        return ISO8601DateFormatter().date(from: text)
+    }
+}
+
+public enum DeskLoadResult: Equatable, Sendable {
+    case missing
+    case unsupportedSchema(Int)
+    case unreadable(String)
+    case loaded(DeskFile)
+}
+
+public enum DeskFileLoader {
+    public static var defaultURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".claude/agent-desk/desk.json")
+    }
+
+    public static func load(from url: URL = defaultURL) -> DeskLoadResult {
+        guard let data = try? Data(contentsOf: url) else {
+            return FileManager.default.fileExists(atPath: url.path)
+                ? .unreadable("cannot read \(url.lastPathComponent)")
+                : .missing
+        }
+        return decode(data)
+    }
+
+    public static func decode(_ data: Data) -> DeskLoadResult {
+        struct SchemaProbe: Decodable { var schema: Int }
+        let decoder = JSONDecoder()
+        do {
+            let probe = try decoder.decode(SchemaProbe.self, from: data)
+            guard probe.schema == DeskFile.supportedSchema else {
+                return .unsupportedSchema(probe.schema)
+            }
+            return .loaded(try decoder.decode(DeskFile.self, from: data))
+        } catch {
+            return .unreadable(String(describing: error))
+        }
+    }
+}

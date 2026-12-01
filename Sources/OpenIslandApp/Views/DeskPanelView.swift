@@ -1,0 +1,386 @@
+import AppKit
+import OpenIslandCore
+import SwiftUI
+
+/// Read-only view of `desk.json`. Merge, close, archive and reply stay in the
+/// Claude pane; a row here only opens its session or PR.
+struct DeskPanelView: View {
+    static let maxHeight: CGFloat = 560
+
+    var store: DeskStore
+    var lang: LanguageManager
+    var sideInset: CGFloat
+    var onOpen: (URL) -> Void
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            VStack(spacing: 0) {
+                header(now: context.date)
+                ScrollView(.vertical) {
+                    content(now: context.date)
+                        .padding(.bottom, 8)
+                }
+                .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: Self.maxHeight)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    // MARK: - Header
+
+    private func header(now: Date) -> some View {
+        HStack(spacing: 8) {
+            Text(lang.t("island.panelTab.desk").uppercased())
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(V6Palette.paper.opacity(0.55))
+
+            if let desk = store.desk, let builtAt = desk.builtAt {
+                let isStale = now.timeIntervalSince(builtAt) > DeskStore.staleAfter
+                Text(lang.t("desk.updated", builtAt.formatted(date: .omitted, time: .shortened)))
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(V6Palette.paper.opacity(0.4))
+                if isStale {
+                    Text(lang.t("desk.stale"))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(IslandDesignPalette.Status.approvalAccent)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            if store.isRefreshing {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(.white.opacity(0.6))
+            }
+        }
+        .padding(.horizontal, sideInset)
+        .frame(height: 36)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(.white.opacity(0.055)).frame(height: 1)
+        }
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder
+    private func content(now: Date) -> some View {
+        switch store.result {
+        case .missing:
+            notice(lang.t("desk.missing"))
+            producerErrorNotice
+        case let .unsupportedSchema(schema):
+            notice(lang.t("desk.unsupportedSchema", schema))
+        case let .unreadable(reason):
+            notice(lang.t("desk.unreadable", reason))
+            producerErrorNotice
+        case let .loaded(desk):
+            VStack(alignment: .leading, spacing: 0) {
+                counts(desk)
+                errorsBox(desk.errors + (store.lastProducerError.map { [$0] } ?? []))
+                waitingSection(desk.questions)
+                pullRequestSection(desk.prs)
+                reviewSection(desk)
+                projectSection(desk.projects)
+            }
+        }
+    }
+
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white.opacity(0.55))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, sideInset)
+            .padding(.vertical, 16)
+    }
+
+    @ViewBuilder
+    private var producerErrorNotice: some View {
+        if let error = store.lastProducerError {
+            errorsBox([error])
+        }
+    }
+
+    private func counts(_ desk: DeskFile) -> some View {
+        HStack(spacing: 6) {
+            countTile(desk.questions.count, lang.t("desk.count.waiting"), tint: IslandDesignPalette.Status.waitingForAnswer)
+            countTile(desk.prs.count, lang.t("desk.count.prs"), tint: IslandDesignPalette.Status.completed)
+            countTile(desk.reviewsOwed, lang.t("desk.count.reviews"), tint: IslandDesignPalette.Status.running)
+            countTile(desk.staleTotal, lang.t("desk.count.stale"), tint: IslandDesignPalette.Status.idle)
+        }
+        .padding(.horizontal, sideInset)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+
+    private func countTile(_ count: Int, _ label: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(count)")
+                .font(.system(size: 17, weight: .bold, design: .monospaced))
+                .foregroundStyle(count > 0 ? tint : V6Palette.paper.opacity(0.35))
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(V6Palette.paper.opacity(0.5))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func errorsBox(_ errors: [String]) -> some View {
+        if !errors.isEmpty {
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
+                    Text(error)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(IslandDesignPalette.Status.waitingForApproval)
+                        .lineLimit(2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(
+                IslandDesignPalette.Status.waitingForApproval.opacity(0.1),
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+            .padding(.horizontal, sideInset)
+            .padding(.top, 6)
+        }
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private func waitingSection(_ questions: [DeskFile.Question]) -> some View {
+        if !questions.isEmpty {
+            sectionHeader(lang.t("desk.section.waiting"), count: questions.count, tint: IslandDesignPalette.Status.waitingForAnswer)
+            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+                DeskRow(url: Self.sessionURL(for: question), sideInset: sideInset, onOpen: onOpen) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(question.question)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text(Self.joined([
+                            Self.compactAge(hours: question.hours),
+                            question.project,
+                            question.title,
+                        ]))
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(V6Palette.paper.opacity(0.42))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func pullRequestSection(_ prs: [DeskFile.PullRequest]) -> some View {
+        if !prs.isEmpty {
+            sectionHeader(lang.t("desk.section.prs"), count: prs.count, tint: IslandDesignPalette.Status.completed)
+            ForEach(Array(prs.enumerated()), id: \.offset) { _, pr in
+                DeskRow(url: URL(string: pr.url), sideInset: sideInset, onOpen: onOpen) {
+                    HStack(spacing: 8) {
+                        badge(pr.action, tint: Self.actionTint(pr.action))
+                        Text(pr.title)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 6)
+                        refLabel(pr.ref)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func reviewSection(_ desk: DeskFile) -> some View {
+        if !desk.reviews.isEmpty {
+            sectionHeader(lang.t("desk.section.reviews"), count: desk.reviewsOwed, tint: IslandDesignPalette.Status.running)
+            ForEach(Array(desk.reviews.enumerated()), id: \.offset) { _, review in
+                DeskRow(url: URL(string: review.url), sideInset: sideInset, onOpen: onOpen) {
+                    HStack(spacing: 8) {
+                        Text(review.title)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.82))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Spacer(minLength: 6)
+                        Text(Self.joined([review.author, review.age.map { Self.compactAge(hours: $0 * 24) }]))
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .foregroundStyle(V6Palette.paper.opacity(0.4))
+                            .lineLimit(1)
+                        refLabel(review.ref)
+                    }
+                }
+            }
+            if desk.reviewsMore > 0 {
+                Text(lang.t("desk.reviews.more", desk.reviewsMore))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(V6Palette.paper.opacity(0.36))
+                    .padding(.horizontal, sideInset)
+                    .padding(.vertical, 4)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func projectSection(_ projects: [DeskFile.Project]) -> some View {
+        if !projects.isEmpty {
+            sectionHeader(lang.t("desk.section.projects"), count: projects.count, tint: V6Palette.paper.opacity(0.5))
+            ForEach(Array(projects.enumerated()), id: \.offset) { _, project in
+                HStack(spacing: 8) {
+                    Text(project.name)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.82))
+                        .lineLimit(1)
+                    Text(lang.t("desk.project.archived", project.done, project.total))
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(V6Palette.paper.opacity(0.4))
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    projectCount(project.waiting, lang.t("desk.project.waiting"), tint: IslandDesignPalette.Status.waitingForAnswer)
+                    projectCount(project.running, lang.t("desk.project.running"), tint: IslandDesignPalette.Status.running)
+                    projectCount(project.idle, lang.t("desk.project.idle"), tint: IslandDesignPalette.Status.idle)
+                }
+                .padding(.horizontal, sideInset)
+                .padding(.vertical, 6)
+            }
+        }
+    }
+
+    private func projectCount(_ count: Int, _ label: String, tint: Color) -> some View {
+        HStack(spacing: 3) {
+            Circle().fill(count > 0 ? tint : V6Palette.paper.opacity(0.2)).frame(width: 5, height: 5)
+            Text("\(count) \(label)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(V6Palette.paper.opacity(count > 0 ? 0.6 : 0.3))
+        }
+        .fixedSize()
+    }
+
+    private func sectionHeader(_ title: String, count: Int, tint: Color) -> some View {
+        HStack(spacing: 8) {
+            Circle().fill(tint).frame(width: 7, height: 7)
+            Text(title.uppercased())
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .tracking(0.4)
+                .foregroundStyle(V6Palette.paper.opacity(0.7))
+            Text("\(count)")
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .foregroundStyle(V6Palette.paper.opacity(0.4))
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, sideInset)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+    }
+
+    private func badge(_ title: String, tint: Color) -> some View {
+        Text(title)
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+
+    private func refLabel(_ ref: String) -> some View {
+        Text(ref)
+            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+            .foregroundStyle(V6Palette.paper.opacity(0.45))
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    // MARK: - Helpers
+
+    /// Rough height for the panel window, which is sized before SwiftUI lays
+    /// out. Matches the paddings above; the list scrolls past `maxHeight`.
+    static func estimatedHeight(for result: DeskLoadResult) -> CGFloat {
+        let header: CGFloat = 40
+        guard case let .loaded(desk) = result else { return header + 60 }
+        var body: CGFloat = 60
+        if !desk.errors.isEmpty { body += 14 + CGFloat(desk.errors.count) * 16 }
+        let sectionHeader: CGFloat = 32
+        if !desk.questions.isEmpty { body += sectionHeader + CGFloat(desk.questions.count) * 50 }
+        if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * 30 }
+        if !desk.reviews.isEmpty {
+            body += sectionHeader + CGFloat(desk.reviews.count) * 30 + (desk.reviewsMore > 0 ? 22 : 0)
+        }
+        if !desk.projects.isEmpty { body += sectionHeader + CGFloat(desk.projects.count) * 28 }
+        return header + min(body + 8, maxHeight)
+    }
+
+    /// Prefers the `claude://code/continue` link the terminal jump already
+    /// uses for Claude Desktop, then the file's own `link`.
+    static func sessionURL(for question: DeskFile.Question) -> URL? {
+        if let sessionID = question.sessionId,
+           let continueURL = ClaudeDesktopSessionLocator.continueURL(forDesktopSessionID: sessionID) {
+            return URL(string: continueURL)
+        }
+        return question.link.flatMap(URL.init(string:))
+    }
+
+    static func compactAge(hours: Double) -> String {
+        let minutes = max(0, hours * 60)
+        if minutes < 60 { return "\(max(1, Int(minutes)))m" }
+        if hours < 48 { return hours < 10 ? String(format: "%.1fh", hours) : "\(Int(hours))h" }
+        return "\(Int(hours / 24))d"
+    }
+
+    private static func joined(_ parts: [String?]) -> String {
+        parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private static func actionTint(_ action: String) -> Color {
+        switch action {
+        case "Merge": IslandDesignPalette.Status.completed
+        case "Fix CI", "Resolve conflict": IslandDesignPalette.Status.waitingForApproval
+        case "Address review": IslandDesignPalette.Status.waitingForAnswer
+        default: IslandDesignPalette.Status.running
+        }
+    }
+}
+
+private struct DeskRow<Content: View>: View {
+    let url: URL?
+    let sideInset: CGFloat
+    let onOpen: (URL) -> Void
+    @ViewBuilder let content: () -> Content
+
+    @State private var isHovering = false
+
+    var body: some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.white.opacity(isHovering && url != nil ? 0.07 : 0))
+            )
+            .padding(.horizontal, max(0, sideInset - 10))
+            .contentShape(Rectangle())
+            .onHover { isHovering = $0 }
+            .onTapGesture {
+                if let url { onOpen(url) }
+            }
+    }
+}

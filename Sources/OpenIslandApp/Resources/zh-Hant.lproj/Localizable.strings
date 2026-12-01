@@ -231,3 +231,27 @@
 
 /* Window Titles */
 "window.settings" = "Open Island 設定";
+
+/* Desk tab */
+"island.panelTab.sessions" = "工作階段";
+"island.panelTab.desk" = "工作台";
+"desk.updated" = "更新於 %@";
+"desk.stale" = "已過期";
+"desk.missing" = "還沒有 desk.json。desk.py 下次執行時會產生。";
+"desk.unsupportedSchema" = "不支援 desk.json schema %lld";
+"desk.unreadable" = "無法讀取 desk.json：%@";
+"desk.count.waiting" = "等你回覆";
+"desk.count.prs" = "待處理 PR";
+"desk.count.reviews" = "待審查";
+"desk.count.stale" = "停滯 PR";
+"desk.section.waiting" = "等你回覆";
+"desk.section.prs" = "你的 PR";
+"desk.section.reviews" = "待審查";
+"desk.section.projects" = "專案";
+"desk.reviews.more" = "還有 %lld 個";
+"desk.project.archived" = "已封存 %lld / %lld";
+"desk.project.waiting" = "等待";
+"desk.project.running" = "執行中";
+"desk.project.idle" = "閒置";
+"settings.lab.deskTab" = "工作台分頁";
+"settings.lab.deskTabDesc" = "在展開的動態島中加入工作台分頁。讀取 ~/.claude/agent-desk/desk.json，每 10 分鐘執行一次 desk.py。";

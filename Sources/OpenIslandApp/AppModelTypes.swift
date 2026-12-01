@@ -85,6 +85,11 @@ enum IslandSessionStateIndicator: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum IslandPanelTab: String, Sendable {
+    case sessions
+    case desk
+}
+
 enum IslandSessionGroup: String, CaseIterable, Identifiable, Sendable {
     case none
     case state
