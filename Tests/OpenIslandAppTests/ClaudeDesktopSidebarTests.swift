@@ -151,4 +151,57 @@ struct ClaudeDesktopSidebarTests {
         #expect(AppModel.compactAge(since: now.addingTimeInterval(-26 * 3600), now: now) == "26h")
         #expect(AppModel.compactAge(since: now.addingTimeInterval(-81 * 3600), now: now) == "3d")
     }
+
+    @Test
+    func blockedSummaryWinsOverTheTurnReport() throws {
+        let blocked = try #require(ClaudeDesktopSidebarParser.parseRecord(Data("""
+        {"sessionId":"local_a","lastTurnReport":"All done.","postTurnSummary":{"status_category":"blocked","needs_action":"OK to post the demo comment on web#21812"}}
+        """.utf8)))
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(for: blocked) == "OK to post the demo comment on web#21812")
+
+        let completed = try #require(ClaudeDesktopSidebarParser.parseRecord(Data("""
+        {"sessionId":"local_b","lastTurnReport":"Ship it?","postTurnSummary":{"status_category":"completed","needs_action":""}}
+        """.utf8)))
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(for: completed) == nil)
+
+        let noSummary = try #require(ClaudeDesktopSidebarParser.parseRecord(Data("""
+        {"sessionId":"local_c","lastTurnReport":"Built it. Ship it?"}
+        """.utf8)))
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(for: noSummary) == "Ship it?")
+    }
+
+    @Test
+    func questionParserHandlesCJKClosersAndAbbreviations() {
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: "已录好。要发布吗？") == "要发布吗？")
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: "Done. Post it on \"web\"?\"") == "Post it on \"web\"?")
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: "Done. Should I use a flag, e.g. --dry-run?") == "Should I use a flag, e.g. --dry-run?")
+        #expect(ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: "Done. Merge it? 🙂") == "Merge it?")
+    }
+
+    @Test
+    func archivingDropsAnAlreadyCachedRecord() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("desktop-sidebar-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let sessions = root.appendingPathComponent("claude-code-sessions/acct/org", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessions, withIntermediateDirectories: true)
+        let record = sessions.appendingPathComponent("local_a.json")
+        try Data(#"{"cliSessionId":"cli-a","sessionId":"local_a","title":"A"}"#.utf8).write(to: record)
+
+        let loader = ClaudeDesktopSidebarLoader(
+            sessionsRoot: root.appendingPathComponent("claude-code-sessions", isDirectory: true),
+            configURL: root.appendingPathComponent("missing.json")
+        )
+        let key = AgentSessionLookupKey(candidateIDs: ["cli-a"])
+        #expect(loader.load(tracked: [key]).sessionsByCLIID["cli-a"]?.title == "A")
+
+        try Data(#"{"cliSessionId":"cli-a","sessionId":"local_a","title":"A","isArchived":true}"#.utf8).write(to: record)
+        try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(5)], ofItemAtPath: record.path)
+        #expect(loader.load(tracked: [key]).sessionsByCLIID["cli-a"] == nil)
+    }
+
+    @Test
+    func compactAgeCapsAHugeAge() {
+        #expect(AppModel.compactAge(since: .distantPast, now: Date(timeIntervalSince1970: 1_000_000)) == "999d")
+    }
 }

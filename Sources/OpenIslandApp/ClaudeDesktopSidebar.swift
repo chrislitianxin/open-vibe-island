@@ -10,7 +10,6 @@ struct ClaudeDesktopGroup: Equatable, Identifiable, Sendable {
 struct ClaudeDesktopPullRequest: Equatable, Sendable {
     var repo: String
     var number: Int
-    var url: String?
 
     /// "web#21819" for "StackAdapt/web".
     var label: String {
@@ -25,7 +24,8 @@ struct ClaudeDesktopSessionInfo: Equatable, Sendable {
     var title: String?
     var groupID: String?
     var openPullRequest: ClaudeDesktopPullRequest?
-    /// The question the last turn ended on, when it ended on one.
+    /// What the session needs from the user: Desktop's own `needs_action`
+    /// when it marked the turn blocked, else the question the turn ended on.
     var waitingQuestion: String?
     var lastTurnEndedAt: Date?
 }
@@ -71,6 +71,11 @@ enum ClaudeDesktopSidebarParser {
             var sessionId: String?
         }
 
+        struct PostTurnSummary: Decodable, Equatable {
+            var status_category: String?
+            var needs_action: String?
+        }
+
         var sessionId: String
         var cliSessionId: String?
         var lastAssistantCliSessionId: String?
@@ -80,6 +85,7 @@ enum ClaudeDesktopSidebarParser {
         var lastTurnReport: String?
         var lastTurnEdgeAt: Double?
         var spawnedFrom: SpawnedFrom?
+        var postTurnSummary: PostTurnSummary?
     }
 
     struct GroupScope: Equatable {
@@ -92,15 +98,27 @@ enum ClaudeDesktopSidebarParser {
         try? JSONDecoder().decode(Record.self, from: data)
     }
 
-    /// Reads `preferences.epitaxyPrefs["dframe-group-scopes"][scopeKey]` from
-    /// `claude_desktop_config.json`. `scopeKey` is "<account>/<org>".
-    static func parseGroupScope(configData: Data, scopeKey: String) -> GroupScope? {
+    /// Every org's groups from `preferences.epitaxyPrefs["dframe-group-scopes"]`
+    /// in `claude_desktop_config.json`, keyed by "<account>/<org>".
+    static func parseGroupScopes(configData: Data) -> [String: GroupScope] {
         guard let root = try? JSONSerialization.jsonObject(with: configData) as? [String: Any],
               let prefs = (root["preferences"] as? [String: Any])?["epitaxyPrefs"] as? [String: Any],
-              let scopes = prefs["dframe-group-scopes"] as? [String: Any],
-              let scope = jsonObject(scopes[scopeKey]) else {
-            return nil
+              let scopes = prefs["dframe-group-scopes"] as? [String: Any] else {
+            return [:]
         }
+        var result: [String: GroupScope] = [:]
+        for key in scopes.keys {
+            if let scope = groupScope(in: scopes, key: key) { result[key] = scope }
+        }
+        return result
+    }
+
+    static func parseGroupScope(configData: Data, scopeKey: String) -> GroupScope? {
+        parseGroupScopes(configData: configData)[scopeKey]
+    }
+
+    private static func groupScope(in scopes: [String: Any], key: String) -> GroupScope? {
+        guard let scope = jsonObject(scopes[key]) else { return nil }
 
         let groups: [ClaudeDesktopGroup] = (jsonArray(scope["groups"]) ?? []).compactMap { item in
             guard let group = item as? [String: Any],
@@ -119,23 +137,56 @@ enum ClaudeDesktopSidebarParser {
         return GroupScope(groups: groups, assignments: assignments)
     }
 
+    /// Desktop marks a turn that needs the user with
+    /// `postTurnSummary.status_category == "blocked"` and a `needs_action`
+    /// line. Records without that summary fall back to the turn report.
+    static func waitingQuestion(for record: Record) -> String? {
+        if let summary = record.postTurnSummary, summary.status_category == "blocked",
+           let action = summary.needs_action?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !action.isEmpty {
+            return action
+        }
+        if record.postTurnSummary?.status_category != nil {
+            return nil
+        }
+        return waitingQuestion(fromTurnReport: record.lastTurnReport)
+    }
+
     /// `lastTurnReport` is the turn's recap with its question appended, then
     /// " ⏎ " and the closing message. The turn waits on the user when that
     /// first part ends with a question; the question is its last sentence.
     static func waitingQuestion(fromTurnReport report: String?) -> String? {
         guard let report else { return nil }
-        let head = report.components(separatedBy: "⏎").first?
+        var head = report.components(separatedBy: "⏎").first?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard head.hasSuffix("?") else { return nil }
-
-        var question = head
-        for terminator in [". ", "! ", "? ", ".\n", "!\n", "?\n"] {
-            if let range = question.dropLast().range(of: terminator, options: .backwards) {
-                question = String(question[range.upperBound...])
-            }
+        let closers = CharacterSet(charactersIn: ")\"'”’」』*`]")
+        while let last = head.unicodeScalars.last,
+              closers.contains(last) || last.properties.isEmojiPresentation || CharacterSet.whitespaces.contains(last) {
+            head.unicodeScalars.removeLast()
         }
-        let trimmed = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
+        guard head.hasSuffix("?") || head.hasSuffix("？") else { return nil }
+
+        let body = head.dropLast()
+        var start = body.startIndex
+        var index = body.startIndex
+        while index < body.endIndex {
+            let character = body[index]
+            let next = body.index(after: index)
+            if "。！？".contains(character) {
+                start = next
+            } else if ".!?".contains(character), next < body.endIndex, body[next].isWhitespace,
+                      !isAbbreviation(body[body.startIndex..<next]) {
+                start = next
+            }
+            index = next
+        }
+        let question = String(head[start...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return question.isEmpty ? nil : question
+    }
+
+    private static func isAbbreviation(_ text: Substring) -> Bool {
+        let lowered = text.lowercased()
+        return ["e.g.", "i.e.", "etc.", "vs."].contains { lowered.hasSuffix($0) }
     }
 
     /// A session started from another one has no assignment of its own and
@@ -156,10 +207,14 @@ enum ClaudeDesktopSidebarParser {
     }
 
     static func openPullRequest(in record: Record) -> ClaudeDesktopPullRequest? {
-        let open = (record.prs ?? []).filter { ($0.state ?? "OPEN").uppercased() == "OPEN" }
-        let preferred = open.first { $0.own == true } ?? open.first
-        guard let preferred, let number = preferred.prNumber, let repo = preferred.repo else { return nil }
-        return ClaudeDesktopPullRequest(repo: repo, number: number, url: preferred.url)
+        let open = (record.prs ?? []).filter {
+            ($0.state ?? "OPEN").uppercased() == "OPEN"
+                && $0.prNumber != nil
+                && !($0.repo ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        }
+        guard let preferred = open.first(where: { $0.own == true }) ?? open.first,
+              let number = preferred.prNumber, let repo = preferred.repo else { return nil }
+        return ClaudeDesktopPullRequest(repo: repo, number: number)
     }
 
     private static func jsonObject(_ value: Any?) -> [String: Any]? {
@@ -197,11 +252,13 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
     private var recordsByDesktopID: [String: CachedRecord] = [:]
     private var missedAt: [String: Date] = [:]
     private var configModified: Date?
-    private var scopeKey: String?
-    private var groupScope = ClaudeDesktopSidebarParser.GroupScope()
+    private var groupScopes: [String: ClaudeDesktopSidebarParser.GroupScope] = [:]
 
-    private static let missRetryInterval: TimeInterval = 120
-    private static let searchWindow: TimeInterval = 3 * 24 * 60 * 60
+    private static let missRetryInterval: TimeInterval = 15
+    private static let searchWindow: TimeInterval = 30 * 24 * 60 * 60
+    /// `cliSessionId` is written near the top of a record (byte 58 at most in
+    /// a sample of 200), so a search reads only each file's head.
+    private static let searchHeadBytes = 4096
 
     init(
         sessionsRoot: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -215,31 +272,42 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
 
     func load(tracked keys: [AgentSessionLookupKey], now: Date = .now) -> ClaudeDesktopSidebarSnapshot {
         var infos: [String: ClaudeDesktopSessionInfo] = [:]
-        var latestScope: (key: String, modified: Date)?
+        var scopeOfID: [String: String] = [:]
+        var scopesByRecency: [(key: String, modified: Date)] = []
 
         for key in keys {
             guard let cached = cachedRecord(for: key, now: now) else { continue }
             let scope = Self.scopeKey(for: cached.url)
-            if latestScope == nil || cached.modified > latestScope!.modified {
-                latestScope = (scope, cached.modified)
+            if let index = scopesByRecency.firstIndex(where: { $0.key == scope }) {
+                if cached.modified > scopesByRecency[index].modified { scopesByRecency[index].modified = cached.modified }
+            } else {
+                scopesByRecency.append((scope, cached.modified))
             }
             for id in key.candidateIDs {
                 infos[id] = sessionInfo(for: cached)
+                scopeOfID[id] = scope
             }
         }
 
-        refreshGroupScope(scopeKey: latestScope?.key)
+        refreshConfigIfChanged()
         for (id, info) in infos {
+            guard let scopeKey = scopeOfID[id], let scope = groupScopes[scopeKey] else { continue }
             var resolved = info
             resolved.groupID = ClaudeDesktopSidebarParser.resolveGroupID(
                 desktopSessionID: info.desktopSessionID,
-                assignments: groupScope.assignments,
-                parentOf: { [weak self] in self?.parentDesktopID(of: $0) }
+                assignments: scope.assignments,
+                parentOf: { [weak self] in self?.parentDesktopID(of: $0, scopeKey: scopeKey) }
             )
             infos[id] = resolved
         }
 
-        return ClaudeDesktopSidebarSnapshot(groups: groupScope.groups, sessionsByCLIID: infos)
+        var groups: [ClaudeDesktopGroup] = []
+        for scope in scopesByRecency.sorted(by: { $0.modified > $1.modified }) {
+            for group in groupScopes[scope.key]?.groups ?? [] where !groups.contains(where: { $0.id == group.id }) {
+                groups.append(group)
+            }
+        }
+        return ClaudeDesktopSidebarSnapshot(groups: groups, sessionsByCLIID: infos)
     }
 
     private func sessionInfo(for cached: CachedRecord) -> ClaudeDesktopSessionInfo {
@@ -250,8 +318,8 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
             title: (title?.isEmpty ?? true) ? nil : title,
             groupID: nil,
             openPullRequest: ClaudeDesktopSidebarParser.openPullRequest(in: record),
-            waitingQuestion: ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: record.lastTurnReport),
-            lastTurnEndedAt: record.lastTurnEdgeAt.map { Date(timeIntervalSince1970: $0 / 1000) }
+            waitingQuestion: ClaudeDesktopSidebarParser.waitingQuestion(for: record),
+            lastTurnEndedAt: record.lastTurnEdgeAt.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
         )
     }
 
@@ -285,6 +353,11 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
               let record = ClaudeDesktopSidebarParser.parseRecord(data) else {
             return cached
         }
+        guard record.isArchived != true else {
+            for id in cliIDs { recordsByCLIID[id] = nil }
+            recordsByDesktopID[record.sessionId] = nil
+            return nil
+        }
         let updated = CachedRecord(url: cached.url, modified: modified, record: record)
         for id in cliIDs { recordsByCLIID[id] = updated }
         recordsByDesktopID[record.sessionId] = updated
@@ -296,8 +369,9 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
         guard !needles.isEmpty else { return nil }
 
         for (url, modified) in recordFiles(modifiedAfter: now.addingTimeInterval(-Self.searchWindow)) {
-            guard let data = try? Data(contentsOf: url),
-                  needles.contains(where: { data.range(of: $0) != nil }),
+            guard let head = Self.readHead(of: url, bytes: Self.searchHeadBytes),
+                  needles.contains(where: { head.range(of: $0) != nil }),
+                  let data = try? Data(contentsOf: url),
                   let record = ClaudeDesktopSidebarParser.parseRecord(data),
                   record.isArchived != true,
                   cliIDs.contains(where: { $0 == record.cliSessionId || $0 == record.lastAssistantCliSessionId })
@@ -307,11 +381,10 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
         return nil
     }
 
-    private func parentDesktopID(of desktopID: String) -> String? {
+    private func parentDesktopID(of desktopID: String, scopeKey: String) -> String? {
         if let cached = recordsByDesktopID[desktopID] {
             return cached.record.spawnedFrom?.sessionId
         }
-        guard let scopeKey else { return nil }
         let url = sessionsRoot
             .appendingPathComponent(scopeKey, isDirectory: true)
             .appendingPathComponent("\(desktopID).json")
@@ -322,17 +395,13 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
         return record.spawnedFrom?.sessionId
     }
 
-    private func refreshGroupScope(scopeKey newScopeKey: String?) {
-        guard let newScopeKey else { return }
+    /// Re-reads every org's groups when Desktop's config changes.
+    private func refreshConfigIfChanged() {
         let modified = modificationDate(configURL)
-        guard newScopeKey != scopeKey || modified != configModified else { return }
-        scopeKey = newScopeKey
+        guard modified != configModified else { return }
         configModified = modified
-        guard let data = try? Data(contentsOf: configURL),
-              let scope = ClaudeDesktopSidebarParser.parseGroupScope(configData: data, scopeKey: newScopeKey) else {
-            return
-        }
-        groupScope = scope
+        guard let data = try? Data(contentsOf: configURL) else { return }
+        groupScopes = ClaudeDesktopSidebarParser.parseGroupScopes(configData: data)
     }
 
     private func recordFiles(modifiedAfter cutoff: Date) -> [(URL, Date)] {
@@ -348,6 +417,12 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
             }
         }
         return files.sorted { $0.1 > $1.1 }
+    }
+
+    private static func readHead(of url: URL, bytes: Int) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        return try? handle.read(upToCount: bytes)
     }
 
     private func modificationDate(_ url: URL) -> Date? {
@@ -367,7 +442,7 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
 @MainActor
 @Observable
 final class ClaudeDesktopSidebarStore {
-    private(set) var snapshot = ClaudeDesktopSidebarSnapshot()
+    var snapshot = ClaudeDesktopSidebarSnapshot()
 
     @ObservationIgnored private let loader: ClaudeDesktopSidebarLoader
     @ObservationIgnored private let queue = DispatchQueue(label: "app.openisland.desktop-sidebar", qos: .utility)

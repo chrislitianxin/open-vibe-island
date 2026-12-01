@@ -821,8 +821,11 @@ final class AppModel {
         session.phase == .completed && desktopInfo(for: session)?.waitingQuestion != nil
     }
 
+    /// Parking belongs to the sidebar grouping, where its control and its
+    /// folded section live; under another grouping nothing is parked.
     func isParked(_ session: AgentSession) -> Bool {
-        guard let groupID = desktopInfo(for: session)?.groupID else { return false }
+        guard islandSessionGroup == .sidebar,
+              let groupID = desktopInfo(for: session)?.groupID else { return false }
         return parkedDesktopGroupIDs.contains(groupID)
     }
 
@@ -1049,6 +1052,7 @@ final class AppModel {
         case .off:
             return nil
         case .sessionName:
+            if let title = desktopInfo(for: session)?.title { return title }
             let workspace = session.jumpTarget?.workspaceName ?? ""
             if !workspace.isEmpty { return workspace }
             return session.title.isEmpty ? session.tool.displayName : session.title
@@ -1107,7 +1111,7 @@ final class AppModel {
 
     /// "45m", "26h", "3d".
     nonisolated static func compactAge(since date: Date, now: Date = .now) -> String {
-        let seconds = max(0, now.timeIntervalSince(date))
+        let seconds = min(max(0, now.timeIntervalSince(date)), 999 * 86400)
         if seconds < 3600 { return "\(max(1, Int(seconds / 60)))m" }
         if seconds < 48 * 3600 { return "\(Int(seconds / 3600))h" }
         return "\(Int(seconds / 86400))d"
@@ -1751,7 +1755,9 @@ final class AppModel {
                 }
             }()
             let session = eventSessionID.flatMap { state.session(id: $0) }
-            relay.notifyEvent(event, session: session)
+            if !(session.map(isParked) ?? false) {
+                relay.notifyEvent(event, session: session)
+            }
         }
 
         if updateLastActionMessage {

@@ -452,7 +452,7 @@ struct IslandPanelView: View {
                 sessionBootstrapPlaceholder
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-            } else if model.islandListSessions.isEmpty {
+            } else if model.islandSessionSections.allSatisfy({ $0.sessions.isEmpty }) {
                 emptyState
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
