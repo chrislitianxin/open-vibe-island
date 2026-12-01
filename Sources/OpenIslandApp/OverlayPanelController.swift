@@ -540,10 +540,23 @@ final class OverlayPanelController {
     }
 
     private func openedContentHeight(for model: AppModel) -> CGFloat {
-        hooksHintHeight(for: model) + sessionContentHeight(for: model)
+        guard model.showsIslandPanelTabSwitch else {
+            return sessionTabHeight(for: model)
+        }
+        if model.islandPanelTab == .desk {
+            return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(
+                for: model.desk.result,
+                producerError: model.desk.lastProducerError
+            )
+        }
+        return IslandPanelView.panelTabSwitchHeight + sessionTabHeight(for: model)
     }
 
-    /// The install-hooks hint sits above the session list in `IslandPanelView.openedContent`,
+    private func sessionTabHeight(for model: AppModel) -> CGFloat {
+        hooksHintHeight(for: model) + sessionsContentHeight(for: model)
+    }
+
+    /// The install-hooks hint sits above the session list in `IslandPanelView.sessionsContent`,
     /// outside every session measurement, so it is added here or the card below it clips.
     private func hooksHintHeight(for model: AppModel) -> CGFloat {
         guard !model.hasAnyInstalledAgent else { return 0 }
@@ -553,7 +566,7 @@ final class OverlayPanelController {
         return hint + Self.openedContentStackSpacing
     }
 
-    private func sessionContentHeight(for model: AppModel) -> CGFloat {
+    private func sessionsContentHeight(for model: AppModel) -> CGFloat {
         let now = Date.now
         let visibleSessions = openedVisibleSessions(
             sessions: model.islandListSessions

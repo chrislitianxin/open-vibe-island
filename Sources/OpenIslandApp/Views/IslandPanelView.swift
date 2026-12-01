@@ -447,7 +447,67 @@ struct IslandPanelView: View {
         .accessibilityLabel(accessibilityLabel ?? systemName)
     }
 
+    /// Capsule height (3 + 13 + 3 + 2 * 2) plus 6 top padding.
+    static let panelTabSwitchHeight: CGFloat = 29
+
+    private var showsPanelTabSwitch: Bool {
+        model.showsIslandPanelTabSwitch
+    }
+
+    private var showsDeskTab: Bool {
+        showsPanelTabSwitch && model.islandPanelTab == .desk
+    }
+
+    private var panelTabSwitch: some View {
+        HStack(spacing: 2) {
+            panelTabButton(.sessions, title: lang.t("island.panelTab.sessions"))
+            panelTabButton(.desk, title: lang.t("island.panelTab.desk"))
+        }
+        .padding(2)
+        .background(.white.opacity(0.06), in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, sessionListSideInset)
+        .padding(.top, 6)
+    }
+
+    private func panelTabButton(_ tab: IslandPanelTab, title: String) -> some View {
+        let isSelected = model.islandPanelTab == tab
+        return Button {
+            model.islandPanelTab = tab
+        } label: {
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(isSelected ? 0.9 : 0.45))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
+                .background(.white.opacity(isSelected ? 0.12 : 0), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
     private var openedContent: some View {
+        if showsDeskTab {
+            VStack(spacing: 0) {
+                panelTabSwitch
+                DeskPanelView(
+                    store: model.desk,
+                    lang: lang,
+                    sideInset: sessionListSideInset,
+                    onOpen: { model.openDeskLink($0) }
+                )
+            }
+        } else {
+            VStack(spacing: 0) {
+                if showsPanelTabSwitch {
+                    panelTabSwitch
+                }
+                sessionsContent
+            }
+        }
+    }
+
+    private var sessionsContent: some View {
         VStack(spacing: 8) {
             if !model.hasAnyInstalledAgent {
                 installHooksHint

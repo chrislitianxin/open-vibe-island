@@ -36,6 +36,9 @@ final class OpenIslandAppDelegate: NSObject, NSApplicationDelegate {
                     scenario.snapshot(),
                     presentOverlay: harnessLaunchConfiguration.presentOverlay
                 )
+                if let panelTab = harnessLaunchConfiguration.panelTab {
+                    model.islandPanelTab = panelTab
+                }
             }
 
             // Hide all windows on launch — settings opens on demand only.

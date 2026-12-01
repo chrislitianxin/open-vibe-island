@@ -233,6 +233,33 @@
 /* Window Titles */
 "window.settings" = "Open Island 设置";
 
+/* Desk tab */
+"island.panelTab.sessions" = "会话";
+"island.panelTab.desk" = "工作台";
+"desk.updated" = "更新于 %@";
+"desk.stale" = "已过期";
+"desk.missing" = "还没有 desk.json。desk.py 下次运行时会生成。";
+"desk.unsupportedSchema" = "不支持 desk.json schema %lld";
+"desk.unreadable" = "无法读取 desk.json：%@";
+"desk.count.waiting" = "等你回复";
+"desk.count.prs" = "待处理 PR";
+"desk.count.reviews" = "待审查";
+"desk.count.stale" = "停滞 PR";
+"desk.section.waiting" = "等你回复";
+"desk.section.prs" = "你的 PR";
+"desk.section.reviews" = "待审查";
+"desk.section.projects" = "项目";
+"desk.reviews.more" = "还有 %lld 个";
+"desk.project.archived" = "已归档 %lld / %lld";
+"desk.project.waiting" = "等待";
+"desk.project.running" = "运行中";
+"desk.project.idle" = "空闲";
+"desk.project.prs" = "已合并 %lld · 进行中 %lld";
+"desk.project.needsYou" = "%lld 个待你处理";
+"settings.lab.deskTab" = "工作台标签页";
+"settings.lab.deskTabDesc" = "在展开的灵动岛中添加工作台标签页。读取 ~/.claude/agent-desk/desk.json，每 10 分钟运行一次 desk.py。";
+"desk.showAll" = "显示全部 %lld 个";
+"desk.showFewer" = "收起";
 "island.section.ungrouped" = "未分组";
 "island.section.parked" = "已搁置";
 "island.section.waitingCount" = "%lld 个等待中";

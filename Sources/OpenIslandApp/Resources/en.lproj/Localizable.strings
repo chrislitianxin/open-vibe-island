@@ -233,6 +233,33 @@
 /* Window Titles */
 "window.settings" = "Open Island Settings";
 
+/* Desk tab */
+"island.panelTab.sessions" = "Sessions";
+"island.panelTab.desk" = "Desk";
+"desk.updated" = "Updated %@";
+"desk.stale" = "stale";
+"desk.missing" = "No desk.json yet. desk.py writes it on its next run.";
+"desk.unsupportedSchema" = "desk.json schema %lld is not supported";
+"desk.unreadable" = "desk.json could not be read: %@";
+"desk.count.waiting" = "Waiting on you";
+"desk.count.prs" = "PRs to act on";
+"desk.count.reviews" = "Reviews owed";
+"desk.count.stale" = "Stale PRs";
+"desk.section.waiting" = "Waiting on you";
+"desk.section.prs" = "Your PRs";
+"desk.section.reviews" = "Reviews owed";
+"desk.section.projects" = "Projects";
+"desk.reviews.more" = "%lld more";
+"desk.project.archived" = "%lld of %lld archived";
+"desk.project.waiting" = "waiting";
+"desk.project.running" = "running";
+"desk.project.idle" = "idle";
+"desk.project.prs" = "%lld merged · %lld open";
+"desk.project.needsYou" = "%lld need you";
+"settings.lab.deskTab" = "Desk tab";
+"settings.lab.deskTabDesc" = "Adds a Desk tab to the opened island. It reads ~/.claude/agent-desk/desk.json and runs desk.py every 10 minutes.";
+"desk.showAll" = "Show all %lld";
+"desk.showFewer" = "Show fewer";
 "island.section.ungrouped" = "Not in a group";
 "island.section.parked" = "Parked";
 "island.section.waitingCount" = "%lld waiting";

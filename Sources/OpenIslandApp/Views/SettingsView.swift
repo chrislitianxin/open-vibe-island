@@ -151,7 +151,7 @@ struct SettingsView: View {
             case .shortcuts:
                 PlaceholderSettingsPane(model: model, titleKey: "settings.tab.shortcuts", subtitleKey: "settings.shortcuts.comingSoon")
             case .lab:
-                PlaceholderSettingsPane(model: model, titleKey: "settings.tab.lab", subtitleKey: "settings.lab.comingSoon")
+                LabSettingsPane(model: model)
             case .about:
                 AboutSettingsPane(model: model)
             }
@@ -1148,6 +1148,28 @@ struct WatchSettingsPane: View {
 }
 
 // MARK: - Placeholder
+
+struct LabSettingsPane: View {
+    var model: AppModel
+
+    private var lang: LanguageManager { model.lang }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding(
+                    get: { model.deskTabEnabled },
+                    set: { model.deskTabEnabled = $0 }
+                )) {
+                    Text(lang.t("settings.lab.deskTab"))
+                    Text(lang.t("settings.lab.deskTabDesc"))
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(lang.t("settings.tab.lab"))
+    }
+}
 
 struct PlaceholderSettingsPane: View {
     var model: AppModel

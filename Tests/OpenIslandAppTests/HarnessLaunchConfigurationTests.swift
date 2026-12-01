@@ -15,6 +15,14 @@ struct HarnessLaunchConfigurationTests {
         #expect(configuration.captureDelay == nil)
         #expect(configuration.autoExitAfter == nil)
         #expect(configuration.artifactDirectoryURL == nil)
+        #expect(configuration.panelTab == nil)
+    }
+
+    @Test
+    func parsesPanelTab() {
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Desk"]).panelTab == .desk)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "sessions"]).panelTab == .sessions)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "other"]).panelTab == nil)
     }
 
     @Test

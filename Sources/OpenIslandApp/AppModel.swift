@@ -25,6 +25,7 @@ final class AppModel {
     private static let islandCenterLabelDefaultsKey = "appearance.island.v6.centerLabel"
     private static let showCodexUsageDefaultsKey = "app.showCodexUsage"
     private static let completionReplyEnabledDefaultsKey = "feature.completionReply.enabled"
+    private static let deskTabEnabledDefaultsKey = "feature.deskTab.enabled"
     private static let promptHotKeysEnabledDefaultsKey = "feature.promptHotKeys.enabled"
     private static let suppressFrontmostNotificationsDefaultsKey = "app.suppressFrontmostNotifications"
     private static let parkedDesktopGroupIDsDefaultsKey = "claudeDesktop.parkedGroupIDs"
@@ -310,6 +311,32 @@ final class AppModel {
             UserDefaults.standard.set(completionReplyEnabled, forKey: Self.completionReplyEnabledDefaultsKey)
             refreshOverlayPlacementIfVisible()
         }
+    }
+    /// Lab: shows the Sessions / Desk switch in the opened island.
+    var deskTabEnabled: Bool = false {
+        didSet {
+            guard hasFinishedInit, deskTabEnabled != oldValue else { return }
+            UserDefaults.standard.set(deskTabEnabled, forKey: Self.deskTabEnabledDefaultsKey)
+            if deskTabEnabled {
+                desk.start()
+            } else {
+                desk.stop()
+                islandPanelTab = .sessions
+            }
+            refreshOverlayPlacementIfVisible()
+        }
+    }
+    var islandPanelTab: IslandPanelTab = .sessions {
+        didSet {
+            guard islandPanelTab != oldValue else { return }
+            refreshOverlayPlacementIfVisible()
+        }
+    }
+    let desk = DeskStore()
+
+    /// The Desk tab never takes over a panel a notification opened.
+    var showsIslandPanelTabSwitch: Bool {
+        deskTabEnabled && !(notchOpenReason == .notification && islandSurface.sessionID != nil)
     }
     var promptHotKeysEnabled: Bool = true {
         didSet {
@@ -668,6 +695,7 @@ final class AppModel {
             Self.hapticFeedbackEnabledDefaultsKey: false,
             Self.keepNotchOpenUntilDecisionDefaultsKey: false,
             Self.completionReplyEnabledDefaultsKey: false,
+            Self.deskTabEnabledDefaultsKey: false,
             Self.promptHotKeysEnabledDefaultsKey: true,
             Self.suppressFrontmostNotificationsDefaultsKey: true,
         ])
@@ -686,6 +714,7 @@ final class AppModel {
             )
         }
         completionReplyEnabled = UserDefaults.standard.bool(forKey: Self.completionReplyEnabledDefaultsKey)
+        deskTabEnabled = UserDefaults.standard.bool(forKey: Self.deskTabEnabledDefaultsKey)
         promptHotKeysEnabled = UserDefaults.standard.bool(forKey: Self.promptHotKeysEnabledDefaultsKey)
         launchAtLoginEnabled = LaunchAtLoginService.shared.isEnabled
         appearanceSettingsProfile = IslandAppearanceDisplayProfile(
@@ -699,6 +728,10 @@ final class AppModel {
         }
 
         overlay.appModel = self
+        desk.onChange = { [weak self] in
+            guard self?.islandPanelTab == .desk else { return }
+            self?.refreshOverlayPlacementIfVisible()
+        }
         overlay.restoreDisplayPreference()
         overlay.startObservingDisplayChanges()
         overlay.onStatusMessage = { [weak self] message in
@@ -1292,6 +1325,9 @@ final class AppModel {
         }
         hasStarted = true
         promptHotKeys.start()
+        if deskTabEnabled {
+            desk.start()
+        }
 
         if loadRuntimeState {
             isResolvingInitialLiveSessions = true
@@ -1439,6 +1475,11 @@ final class AppModel {
     func toggleOverlay() { overlay.toggleOverlay() }
     func notchOpen(reason: NotchOpenReason, surface: IslandSurface = .sessionList()) { overlay.notchOpen(reason: reason, surface: surface) }
     func notchClose() { overlay.notchClose() }
+
+    func openDeskLink(_ url: URL) {
+        NSWorkspace.shared.open(url)
+        notchClose()
+    }
 
     /// Whether click-outside (and similar accidental dismissals) should be
     /// ignored because a session still needs an approve/deny or answer.
