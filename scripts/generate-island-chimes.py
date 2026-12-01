@@ -10,7 +10,8 @@ import wave
 from pathlib import Path
 
 RATE = 44_100
-PEAK = 10 ** (-9 / 20)
+# A -17 dBFS peak puts the chimes' RMS near Bottle's (about -29 dBFS).
+PEAK = 10 ** (-17 / 20)
 
 E5 = 659.26
 B5 = 987.77
@@ -30,7 +31,7 @@ def note(freq, start, length, decay, gain, buffer):
             for ratio, amp, speed in PARTIALS
         )
         index = first + i
-        if index < len(buffer):
+        if 0 <= index < len(buffer):
             buffer[index] += gain * min(1.0, t / attack) * sample
 
 

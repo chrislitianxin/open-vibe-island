@@ -1,10 +1,18 @@
 import AppKit
+import OpenIslandCore
+import os
 
-enum NotificationSoundCue {
+private let soundLog = Logger(subsystem: "app.openisland", category: "sound")
+
+enum NotificationSoundCue: Equatable {
     case attention
     case done
 
-    fileprivate var islandResourceName: String {
+    init(phase: SessionPhase?) {
+        self = phase == .completed ? .done : .attention
+    }
+
+    var islandResourceName: String {
         switch self {
         case .attention: "island-attention"
         case .done: "island-done"
@@ -43,16 +51,35 @@ struct NotificationSoundService {
         }
     }
 
-    /// Plays a sound by name. The Island chime picks its variant from `cue`.
-    static func play(_ name: String, cue: NotificationSoundCue = .attention) {
-        let sound = name == islandSoundName
-            ? islandSound(for: cue)
-            : NSSound(named: NSSound.Name(name))
-        guard let sound else {
+    /// The sound for a name. The Island chime picks its variant from `cue` and
+    /// falls back to Bottle if the chime cannot load, so the default never goes silent.
+    static func sound(named name: String, cue: NotificationSoundCue) -> NSSound? {
+        guard name == islandSoundName else {
+            return NSSound(named: NSSound.Name(name))
+        }
+        if let sound = islandSound(for: cue) {
+            return sound
+        }
+        soundLog.error("Island chime \(cue.islandResourceName, privacy: .public) failed to load; playing Bottle")
+        return NSSound(named: NSSound.Name("Bottle"))
+    }
+
+    static func play(_ name: String, cue: NotificationSoundCue) {
+        guard let sound = sound(named: name, cue: cue) else {
             return
         }
         sound.stop()
         sound.play()
+    }
+
+    /// Plays a sound picked in Settings. Island plays both chimes in turn.
+    static func preview(_ name: String) {
+        play(name, cue: .attention)
+        guard name == islandSoundName else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(900))
+            play(name, cue: .done)
+        }
     }
 
     /// Plays the user-selected notification sound, respecting the mute setting.
