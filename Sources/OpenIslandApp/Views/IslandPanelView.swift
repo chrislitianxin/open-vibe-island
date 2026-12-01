@@ -1762,7 +1762,7 @@ private struct IslandSessionRow: View {
     }
 
     private var summaryTitleFont: Font {
-        .system(size: presentation == .notification ? 13.2 : (isActionable ? 13.8 : 13.2), weight: .semibold)
+        .system(size: (presentation == .notification ? 13.2 : (isActionable ? 13.8 : 13.2)) + IslandTextScale.offset, weight: .semibold)
     }
 
     private func summaryPromptColor(for presence: IslandSessionPresence) -> Color {
@@ -2193,7 +2193,7 @@ private struct IslandSessionRow: View {
             Image(systemName: statusGlyphName)
                 .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 14, height: 20)
+                .frame(width: 14 + 2 * IslandTextScale.offset, height: 20 + IslandTextScale.offset)
                 .padding(.top, 1)
         case .tint:
             Circle()
@@ -2801,13 +2801,13 @@ private struct ReplyTextField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .systemFont(ofSize: 13 + IslandTextScale.offset)
         field.textColor = .white
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder,
             attributes: [
                 .foregroundColor: NSColor.white.withAlphaComponent(0.35),
-                .font: NSFont.systemFont(ofSize: 13),
+                .font: NSFont.systemFont(ofSize: 13 + IslandTextScale.offset),
             ]
         )
         field.delegate = context.coordinator
@@ -2987,7 +2987,9 @@ private struct IslandActionButtonStyle: ButtonStyle {
 // MARK: - MarkdownUI Theme
 
 extension MarkdownUI.Theme {
-    @MainActor static let completionCard = Theme()
+    /// Built on each read so the text size setting reaches the body text, which
+    /// `.text {}` and `.code {}` fix when the theme is built.
+    @MainActor static var completionCard: Theme { Theme()
         .text {
             ForegroundColor(.white.opacity(0.88))
             FontSize(13.5 + IslandTextScale.offset)
@@ -3081,6 +3083,7 @@ extension MarkdownUI.Theme {
                 .padding(.horizontal, 12)
                 .relativeLineSpacing(.em(0.25))
         }
+    }
 }
 
 private struct DismissButton: View {
