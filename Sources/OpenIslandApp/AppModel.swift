@@ -332,6 +332,11 @@ final class AppModel {
         }
     }
     let desk = DeskStore()
+
+    /// The Desk tab never takes over a panel a notification opened.
+    var showsIslandPanelTabSwitch: Bool {
+        deskTabEnabled && !(notchOpenReason == .notification && islandSurface.sessionID != nil)
+    }
     var promptHotKeysEnabled: Bool = true {
         didSet {
             guard hasFinishedInit, promptHotKeysEnabled != oldValue else { return }

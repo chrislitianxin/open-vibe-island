@@ -93,17 +93,25 @@ final class DeskStore {
     func runProducer() {
         guard !isRefreshing else { return }
         guard FileManager.default.fileExists(atPath: producerScript.path) else {
-            lastProducerError = "\(producerScript.path) not found"
+            let error = "\(producerScript.path) not found"
+            if lastProducerError != error {
+                lastProducerError = error
+                onChange?()
+            }
             return
         }
         isRefreshing = true
         let script = producerScript.path
+        let output = fileURL.path
         Task.detached(priority: .utility) {
-            let error = Self.runProducerProcess(script: script)
+            let error = Self.runProducerProcess(script: script, output: output)
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.isRefreshing = false
-                self.lastProducerError = error
+                if self.lastProducerError != error {
+                    self.lastProducerError = error
+                    self.onChange?()
+                }
                 if self.directoryWatcher == nil, self.isRunning { self.watchDirectory() }
                 self.reload()
             }
@@ -113,7 +121,7 @@ final class DeskStore {
     /// Returns nil on success, or a one-line reason. A GUI app starts with a
     /// bare PATH, so the user's usual tool folders are added for `python3`
     /// and the `gh` the producer calls.
-    private nonisolated static func runProducerProcess(script: String) -> String? {
+    private nonisolated static func runProducerProcess(script: String, output: String) -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         var environment = ProcessInfo.processInfo.environment
         let extraPath = [
@@ -124,10 +132,11 @@ final class DeskStore {
             "/bin",
         ]
         environment["PATH"] = (extraPath + [environment["PATH"] ?? ""]).joined(separator: ":")
+        environment.removeValue(forKey: "DESK_OUT")
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", script, "--quiet", "--max-age", "540"]
+        process.arguments = ["python3", script, "--quiet", "--max-age", "540", "--out", output]
         process.environment = environment
         process.standardOutput = FileHandle.nullDevice
         let stderr = Pipe()

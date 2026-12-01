@@ -40,14 +40,17 @@ struct DeskPanelView: View {
                 .tracking(1.4)
                 .foregroundStyle(V6Palette.paper.opacity(0.55))
 
-            if let desk = store.desk, let builtAt = desk.builtAt {
-                let isStale = now.timeIntervalSince(builtAt) > DeskStore.staleAfter
-                Text(lang.t("desk.updated", builtAt.formatted(
-                    date: Calendar.current.isDate(builtAt, inSameDayAs: now) ? .omitted : .abbreviated,
-                    time: .shortened
-                )))
+            if let desk = store.desk {
+                let builtAt = desk.builtAt
+                let isStale = builtAt.map { now.timeIntervalSince($0) > DeskStore.staleAfter } ?? true
+                if let builtAt {
+                    Text(lang.t("desk.updated", builtAt.formatted(
+                        date: Calendar.current.isDate(builtAt, inSameDayAs: now) ? .omitted : .abbreviated,
+                        time: .shortened
+                    )))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(V6Palette.paper.opacity(0.4))
+                }
                 if isStale {
                     Text(lang.t("desk.stale"))
                         .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
@@ -80,6 +83,7 @@ struct DeskPanelView: View {
             producerErrorNotice
         case let .unsupportedSchema(schema):
             notice(lang.t("desk.unsupportedSchema", schema))
+            producerErrorNotice
         case let .unreadable(reason):
             notice(lang.t("desk.unreadable", reason))
             producerErrorNotice
@@ -332,11 +336,16 @@ struct DeskPanelView: View {
 
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
-    static func estimatedHeight(for result: DeskLoadResult) -> CGFloat {
+    static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
         let header: CGFloat = 40
-        guard case let .loaded(desk) = result else { return header + 60 }
+        let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
+        guard case let .loaded(desk) = result else {
+            let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }
+            return header + noticeHeight + producerErrorHeight
+        }
         var body: CGFloat = 60
-        if !desk.errors.isEmpty { body += 14 + CGFloat(desk.errors.count) * 16 }
+        let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
+        if errorCount > 0 { body += 14 + CGFloat(errorCount) * 32 }
         let sectionHeader: CGFloat = 32
         if !desk.questions.isEmpty {
             let rows = min(desk.questions.count, collapsedQuestionCount)
@@ -361,10 +370,13 @@ struct DeskPanelView: View {
     }
 
     static func compactAge(hours: Double) -> String {
+        guard hours.isFinite else { return "?" }
         let minutes = max(0, hours * 60)
-        if minutes < 60 { return "\(max(1, Int(minutes)))m" }
-        if hours < 48 { return hours < 10 ? String(format: "%.1fh", hours) : "\(Int(hours))h" }
-        return "\(Int(hours / 24))d"
+        if minutes < 1 { return "<1m" }
+        if minutes < 60 { return "\(Int(minutes))m" }
+        if hours < 10 { return String(format: "%.1fh", hours) }
+        if hours < 48 { return String(format: "%.0fh", hours.rounded(.down)) }
+        return String(format: "%.0fd", (hours / 24).rounded(.down))
     }
 
     private static func joined(_ parts: [String?]) -> String {

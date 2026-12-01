@@ -443,9 +443,8 @@ struct IslandPanelView: View {
     /// Capsule height (3 + 13 + 3 + 2 * 2) plus 6 top padding.
     static let panelTabSwitchHeight: CGFloat = 29
 
-    /// The Desk tab never takes over a panel a notification opened.
     private var showsPanelTabSwitch: Bool {
-        model.deskTabEnabled && !isNotificationMode
+        model.showsIslandPanelTabSwitch
     }
 
     private var showsDeskTab: Bool {
