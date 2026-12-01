@@ -1,19 +1,33 @@
 import AppKit
 
-/// Manages notification sound playback using macOS system sounds.
+enum NotificationSoundCue {
+    case attention
+    case done
+
+    fileprivate var islandResourceName: String {
+        switch self {
+        case .attention: "island-attention"
+        case .done: "island-done"
+        }
+    }
+}
+
+/// Manages notification sound playback: the bundled Island chimes, which
+/// differ for prompts and completions, or a macOS system sound.
 @MainActor
 struct NotificationSoundService {
     private static let soundsDirectory = "/System/Library/Sounds"
     private static let defaultsKey = "notification.sound.name"
-    static let defaultSoundName = "Bottle"
+    static let islandSoundName = "Island"
+    static let defaultSoundName = islandSoundName
 
-    /// Returns the list of available system sound names (without file extension).
+    private static var islandSounds: [NotificationSoundCue: NSSound] = [:]
+
+    /// The Island chimes first, then the system sound names (without file extension).
     static func availableSounds() -> [String] {
         let fm = FileManager.default
-        guard let contents = try? fm.contentsOfDirectory(atPath: soundsDirectory) else {
-            return []
-        }
-        return contents
+        let systemSounds = (try? fm.contentsOfDirectory(atPath: soundsDirectory)) ?? []
+        return [islandSoundName] + systemSounds
             .filter { $0.hasSuffix(".aiff") }
             .map { ($0 as NSString).deletingPathExtension }
             .sorted()
@@ -29,9 +43,12 @@ struct NotificationSoundService {
         }
     }
 
-    /// Plays a system sound by name.
-    static func play(_ name: String) {
-        guard let sound = NSSound(named: NSSound.Name(name)) else {
+    /// Plays a sound by name. The Island chime picks its variant from `cue`.
+    static func play(_ name: String, cue: NotificationSoundCue = .attention) {
+        let sound = name == islandSoundName
+            ? islandSound(for: cue)
+            : NSSound(named: NSSound.Name(name))
+        guard let sound else {
             return
         }
         sound.stop()
@@ -39,8 +56,20 @@ struct NotificationSoundService {
     }
 
     /// Plays the user-selected notification sound, respecting the mute setting.
-    static func playNotification(isMuted: Bool) {
+    static func playNotification(isMuted: Bool, cue: NotificationSoundCue) {
         guard !isMuted else { return }
-        play(selectedSoundName)
+        play(selectedSoundName, cue: cue)
+    }
+
+    private static func islandSound(for cue: NotificationSoundCue) -> NSSound? {
+        if let sound = islandSounds[cue] {
+            return sound
+        }
+        guard let url = Bundle.appResources.url(forResource: cue.islandResourceName, withExtension: "wav"),
+              let sound = NSSound(contentsOf: url, byReference: true) else {
+            return nil
+        }
+        islandSounds[cue] = sound
+        return sound
     }
 }
