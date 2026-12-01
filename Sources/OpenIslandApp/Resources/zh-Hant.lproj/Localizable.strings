@@ -250,6 +250,8 @@
 "desk.section.projects" = "專案";
 "desk.reviews.more" = "還有 %lld 個";
 "desk.review.start" = "審查";
+"desk.pr.merge" = "合併";
+"desk.pr.address" = "處理回饋";
 "desk.project.archived" = "已封存 %lld / %lld";
 "desk.project.waiting" = "等待";
 "desk.project.running" = "執行中";

@@ -251,6 +251,8 @@
 "desk.section.projects" = "Projects";
 "desk.reviews.more" = "%lld more";
 "desk.review.start" = "Review";
+"desk.pr.merge" = "Merge";
+"desk.pr.address" = "Address";
 "desk.project.archived" = "%lld of %lld archived";
 "desk.project.waiting" = "waiting";
 "desk.project.running" = "running";

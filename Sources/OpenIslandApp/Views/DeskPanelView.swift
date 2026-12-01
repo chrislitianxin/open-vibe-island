@@ -2,9 +2,9 @@ import AppKit
 import OpenIslandCore
 import SwiftUI
 
-/// Read-only view of `desk.json`. Merge, close, archive and reply stay in the
-/// Claude pane; a row here opens its session or PR, and a review row can start
-/// a new Claude Code session that runs `/pr-review` on it.
+/// Read-only view of `desk.json`. A row opens its session or PR. Review, Merge
+/// and Address start a new Claude Code session with a prompt for that PR; the
+/// app itself never merges, closes or replies.
 struct DeskPanelView: View {
     static let maxHeight: CGFloat = 560
     static let collapsedQuestionCount = 8
@@ -225,6 +225,8 @@ struct DeskPanelView: View {
                             .truncationMode(.tail)
                         Spacer(minLength: 6)
                         refLabel(pr.ref)
+                        sessionButton(lang.t("desk.pr.merge"), Self.mergeSessionURL(for: pr), tint: IslandDesignPalette.Status.completed)
+                        sessionButton(lang.t("desk.pr.address"), Self.addressSessionURL(for: pr), tint: IslandDesignPalette.Status.waitingForAnswer)
                     }
                 }
             }
@@ -249,22 +251,7 @@ struct DeskPanelView: View {
                             .foregroundStyle(V6Palette.paper.opacity(0.4))
                             .lineLimit(1)
                         refLabel(review.ref)
-                        if let reviewURL = Self.reviewSessionURL(for: review) {
-                            Button {
-                                onOpen(reviewURL)
-                            } label: {
-                                Text(lang.t("desk.review.start"))
-                                    .font(.system(size: 12.5, weight: .semibold))
-                                    .foregroundStyle(IslandDesignPalette.Status.running)
-                                    .padding(.horizontal, 7)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                            .fill(IslandDesignPalette.Status.running.opacity(0.16))
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                        sessionButton(lang.t("desk.review.start"), Self.reviewSessionURL(for: review), tint: IslandDesignPalette.Status.running)
                     }
                 }
             }
@@ -391,6 +378,14 @@ struct DeskPanelView: View {
             .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
     }
 
+    @ViewBuilder
+    private func sessionButton(_ title: String, _ url: URL?, tint: Color) -> some View {
+        if let url, Self.canStartClaudeSessions {
+            Button { onOpen(url) } label: { badge(title, tint: tint) }
+                .buttonStyle(.plain)
+        }
+    }
+
     private func refLabel(_ ref: String) -> some View {
         Text(ref)
             .font(.system(size: 12.5, weight: .medium, design: .monospaced))
@@ -404,7 +399,7 @@ struct DeskPanelView: View {
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
     static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
-        let header: CGFloat = 44
+        let header: CGFloat = 40
         let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }
@@ -416,7 +411,7 @@ struct DeskPanelView: View {
         let sectionHeader: CGFloat = 35
         if !desk.questions.isEmpty {
             let rows = min(desk.questions.count, collapsedQuestionCount)
-            body += sectionHeader + CGFloat(rows) * 56 + (desk.questions.count > rows ? 25 : 0)
+            body += sectionHeader + CGFloat(rows) * 62 + (desk.questions.count > rows ? 25 : 0)
         }
         if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * 33 }
         if !desk.reviews.isEmpty {
@@ -426,15 +421,55 @@ struct DeskPanelView: View {
         return header + min(body + 8, maxHeight)
     }
 
-    /// A new Claude Code session whose prompt is `/pr-review <PR url>`. Claude
-    /// Desktop reads the prompt from `q` on `claude://code/new`.
+    /// Whether anything handles `claude://` links, so the session buttons can open.
+    static let canStartClaudeSessions = URL(string: "claude://code/new")
+        .flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } != nil
+
+    /// A new Claude Code session running `/pr-review` on the PR.
     static func reviewSessionURL(for review: DeskFile.Review) -> URL? {
-        guard URL(string: review.url)?.scheme == "https" else { return nil }
+        gitHubPullRequestURL(review.url).flatMap { claudeSessionURL(prompt: "/pr-review \($0)") }
+    }
+
+    /// A new Claude Code session that merges the PR only when every merge condition holds.
+    static func mergeSessionURL(for pr: DeskFile.PullRequest) -> URL? {
+        gitHubPullRequestURL(pr.url).flatMap {
+            claudeSessionURL(prompt: "Merge \($0) if it is approved, its checks pass and it has no conflicts. "
+                + "If anything blocks the merge, list what blocks it and stop.")
+        }
+    }
+
+    /// A new Claude Code session running `/address-pr-feedback` on the PR.
+    static func addressSessionURL(for pr: DeskFile.PullRequest) -> URL? {
+        gitHubPullRequestURL(pr.url).flatMap { claudeSessionURL(prompt: "/address-pr-feedback \($0)") }
+    }
+
+    /// The PR link rebuilt from its parts when it is exactly
+    /// `https://github.com/<owner>/<repo>/pull/<number>`, so no other text from
+    /// `desk.json` can reach a session prompt.
+    static func gitHubPullRequestURL(_ raw: String) -> String? {
+        guard let components = URLComponents(string: raw),
+              components.scheme == "https",
+              components.host == "github.com",
+              components.user == nil, components.password == nil, components.port == nil,
+              components.query == nil, components.fragment == nil
+        else { return nil }
+        let parts = components.path.split(separator: "/", omittingEmptySubsequences: false)
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_."))
+        guard parts.count == 5, parts[0].isEmpty, parts[3] == "pull",
+              [parts[1], parts[2]].allSatisfy({ !$0.isEmpty && $0.unicodeScalars.allSatisfy(allowed.contains) }),
+              let number = Int(parts[4]), number > 0, String(number) == parts[4]
+        else { return nil }
+        let canonical = "https://github.com/\(parts[1])/\(parts[2])/pull/\(number)"
+        return canonical == raw ? canonical : nil
+    }
+
+    /// Claude Desktop reads a new Code session's prompt from `q` on `claude://code/new`.
+    static func claudeSessionURL(prompt: String) -> URL? {
         var components = URLComponents()
         components.scheme = "claude"
         components.host = "code"
         components.path = "/new"
-        components.queryItems = [URLQueryItem(name: "q", value: "/pr-review \(review.url)")]
+        components.queryItems = [URLQueryItem(name: "q", value: prompt)]
         return components.url
     }
 
