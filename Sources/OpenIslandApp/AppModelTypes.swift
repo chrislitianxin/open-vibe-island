@@ -95,6 +95,7 @@ enum IslandSessionGroup: String, CaseIterable, Identifiable, Sendable {
     case state
     case agent
     case project
+    case sidebar
 
     var id: String { rawValue }
 }
@@ -130,4 +131,6 @@ struct IslandSessionSection: Identifiable {
     let id: String
     let title: String
     let sessions: [AgentSession]
+    /// Shows only its header until the user expands it.
+    var isFolded = false
 }

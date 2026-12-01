@@ -405,7 +405,10 @@ final class OverlayUICoordinator {
         }
 
         appModel?.measuredNotificationContentHeight = 0
-        NotificationSoundService.playNotification(isMuted: isSoundMuted)
+        NotificationSoundService.playNotification(
+            isMuted: isSoundMuted,
+            cue: NotificationSoundCue(phase: appModel?.state.session(id: surface.sessionID)?.phase)
+        )
         notchOpen(reason: .notification, surface: surface)
     }
 

@@ -53,7 +53,7 @@ CLI coding agents are powerful, but they pull attention away from the editor and
 - **Settings** — hook install/uninstall, usage dashboard, General, Display, Sound, Shortcuts, Lab, About
 - **Desk tab (Lab, off by default)** — read-only view of `~/.claude/agent-desk/desk.json`, written by the external agent-desk producer: questions waiting on the user, PRs to act on, reviews owed and per-group progress
 - **Notification mode** — auto-height panel for permission requests and session events
-- **Notification sounds** — configurable system sounds with mute toggle
+- **Notification sounds** — Island chimes that differ for prompts and completions, or any system sound, with mute toggle
 - **i18n** — English and Simplified Chinese
 - **Session discovery** — auto-discover from local transcripts, persist across launches
 - **Process discovery** — match active agents via `ps`/`lsof`

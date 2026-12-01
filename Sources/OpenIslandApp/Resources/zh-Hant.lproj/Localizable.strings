@@ -259,3 +259,10 @@
 "settings.lab.deskTabDesc" = "在展開的動態島中加入工作台分頁。讀取 ~/.claude/agent-desk/desk.json，每 10 分鐘執行一次 desk.py。";
 "desk.showAll" = "顯示全部 %lld 個";
 "desk.showFewer" = "收合";
+"island.section.ungrouped" = "未分組";
+"island.section.parked" = "已擱置";
+"island.section.waitingCount" = "%lld 個等待中";
+"island.section.runningCount" = "%lld 個執行中";
+"settings.appearance.sessionGroup.sidebar" = "Claude 側邊欄";
+"settings.appearance.parkedGroups.title" = "擱置的分組";
+"settings.appearance.parkedGroups.note" = "擱置分組中的工作階段不會發出提示音，也不會展開動態島，並收合到清單底部的一個區段。";

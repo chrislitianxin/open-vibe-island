@@ -8,8 +8,8 @@ private let overlayLog = Logger(subsystem: "app.openisland", category: "overlay"
 
 @MainActor
 final class OverlayPanelController {
-    private static let preferredNotchOpenedPanelWidth: CGFloat = 540
-    private static let preferredTopBarOpenedPanelWidth: CGFloat = 520
+    private static let preferredNotchOpenedPanelWidth: CGFloat = 600
+    private static let preferredTopBarOpenedPanelWidth: CGFloat = 580
     private static let preferredNotificationPanelWidth: CGFloat = 620
     private static let openedContentWidthPadding: CGFloat = 0
     private static let openedContentBottomPadding: CGFloat = 0
@@ -23,6 +23,12 @@ final class OverlayPanelController {
     private static let notificationMeasuredContentPadding: CGFloat = 8
     private static let notificationEstimatedVerticalInsets: CGFloat = 36
     private static let openedEmptyStateHeight: CGFloat = 108
+    /// `IslandPanelView.sessionSectionHeader`: 10 top + 7 bottom padding + one 10.5pt line.
+    private static let sectionHeaderHeight: CGFloat = 31
+    /// Must match the `VStack(spacing:)` of `IslandPanelView.openedContent`.
+    private static let openedContentStackSpacing: CGFloat = 8
+    /// First-render fallback for the hint before SwiftUI measures it: top padding 8 + one-line banner 34.
+    private static let hooksHintEstimatedHeight: CGFloat = 42
     private static let questionCardBaseHeight: CGFloat = 110
     private static let questionCardMaxHeight: CGFloat = 420
     // Completion card chrome breakdown (everything except the scrollable text):
@@ -535,7 +541,7 @@ final class OverlayPanelController {
 
     private func openedContentHeight(for model: AppModel) -> CGFloat {
         guard model.showsIslandPanelTabSwitch else {
-            return sessionsContentHeight(for: model)
+            return sessionTabHeight(for: model)
         }
         if model.islandPanelTab == .desk {
             return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(
@@ -543,7 +549,21 @@ final class OverlayPanelController {
                 producerError: model.desk.lastProducerError
             )
         }
-        return IslandPanelView.panelTabSwitchHeight + sessionsContentHeight(for: model)
+        return IslandPanelView.panelTabSwitchHeight + sessionTabHeight(for: model)
+    }
+
+    private func sessionTabHeight(for model: AppModel) -> CGFloat {
+        hooksHintHeight(for: model) + sessionsContentHeight(for: model)
+    }
+
+    /// The install-hooks hint sits above the session list in `IslandPanelView.sessionsContent`,
+    /// outside every session measurement, so it is added here or the card below it clips.
+    private func hooksHintHeight(for model: AppModel) -> CGFloat {
+        guard !model.hasAnyInstalledAgent else { return 0 }
+        let hint = model.measuredHooksHintHeight > 0
+            ? model.measuredHooksHintHeight
+            : Self.hooksHintEstimatedHeight
+        return hint + Self.openedContentStackSpacing
     }
 
     private func sessionsContentHeight(for model: AppModel) -> CGFloat {
@@ -587,7 +607,12 @@ final class OverlayPanelController {
 
         let rowsHeight = rowHeights.reduce(CGFloat.zero, +)
         let spacingHeight = CGFloat(max(0, rowHeights.count - 1)) * Self.openedRowSpacing
-        let listHeight = rowsHeight + spacingHeight
+        let sectionHeadersHeight = model.islandSessionGroup == .none
+            ? 0
+            : CGFloat(model.islandSessionSections.count) * Self.sectionHeaderHeight
+        // A waiting row's question line replaces its prompt and activity
+        // lines, which `estimatedIslandRowHeight` already counts.
+        let listHeight = rowsHeight + spacingHeight + sectionHeadersHeight
         // Cap to match AutoHeightScrollView's maxHeight in IslandPanelView.
         let cappedListHeight = min(listHeight, Self.maxSessionListHeight)
         return cappedListHeight + Self.openedContentVerticalInsets

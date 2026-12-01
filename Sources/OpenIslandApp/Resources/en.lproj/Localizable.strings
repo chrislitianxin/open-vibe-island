@@ -260,3 +260,10 @@
 "settings.lab.deskTabDesc" = "Adds a Desk tab to the opened island. It reads ~/.claude/agent-desk/desk.json and runs desk.py every 10 minutes.";
 "desk.showAll" = "Show all %lld";
 "desk.showFewer" = "Show fewer";
+"island.section.ungrouped" = "Not in a group";
+"island.section.parked" = "Parked";
+"island.section.waitingCount" = "%lld waiting";
+"island.section.runningCount" = "%lld running";
+"settings.appearance.sessionGroup.sidebar" = "Claude sidebar";
+"settings.appearance.parkedGroups.title" = "Parked groups";
+"settings.appearance.parkedGroups.note" = "Sessions in a parked group never play a sound or open the island. They fold into one section at the bottom of the list.";

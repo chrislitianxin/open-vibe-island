@@ -260,3 +260,10 @@
 "settings.lab.deskTabDesc" = "在展开的灵动岛中添加工作台标签页。读取 ~/.claude/agent-desk/desk.json，每 10 分钟运行一次 desk.py。";
 "desk.showAll" = "显示全部 %lld 个";
 "desk.showFewer" = "收起";
+"island.section.ungrouped" = "未分组";
+"island.section.parked" = "已搁置";
+"island.section.waitingCount" = "%lld 个等待中";
+"island.section.runningCount" = "%lld 个运行中";
+"settings.appearance.sessionGroup.sidebar" = "Claude 侧边栏";
+"settings.appearance.parkedGroups.title" = "搁置的分组";
+"settings.appearance.parkedGroups.note" = "搁置分组中的会话不会发出提示音，也不会展开灵动岛，并折叠到列表底部的一个分区。";
