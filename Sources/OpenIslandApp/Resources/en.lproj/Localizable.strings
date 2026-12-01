@@ -50,6 +50,16 @@
 /* Settings - Personalization (v6) */
 "settings.tab.appearance" = "Personalization";
 "settings.appearance.preview" = "Preview";
+"settings.appearance.size.title" = "Opened island";
+"settings.appearance.size.note" = "Width and text size of the island when it opens, on every display.";
+"settings.appearance.size.width" = "Width";
+"settings.appearance.size.width.regular" = "Regular";
+"settings.appearance.size.width.wide" = "Wide";
+"settings.appearance.size.width.double" = "Double";
+"settings.appearance.size.text" = "Text size";
+"settings.appearance.size.text.standard" = "Default";
+"settings.appearance.size.text.large" = "Large";
+"settings.appearance.size.text.larger" = "Larger";
 "settings.appearance.preview.external" = "External";
 "settings.appearance.preview.macbook" = "MacBook";
 "settings.appearance.state.idle" = "idle";

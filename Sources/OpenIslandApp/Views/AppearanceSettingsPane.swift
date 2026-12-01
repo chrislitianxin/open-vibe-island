@@ -30,6 +30,7 @@ struct AppearanceSettingsPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 32) {
                 displayProfilePart
+                islandSizePart
                 notchPersonalizationPart
                 sessionListPersonalizationPart
             }
@@ -62,6 +63,41 @@ struct AppearanceSettingsPane: View {
                     title: lang.t("settings.appearance.profile.macbook.title"),
                     note: lang.t("settings.appearance.profile.macbook.note")
                 )
+            }
+        }
+    }
+
+    // MARK: - Opened island size
+
+    private var islandSizePart: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(
+                title: lang.t("settings.appearance.size.title"),
+                note: lang.t("settings.appearance.size.note")
+            )
+            HStack(spacing: 8) {
+                Text(lang.t("settings.appearance.size.width"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .frame(width: 80, alignment: .leading)
+                ForEach(IslandWidthPreset.allCases) { preset in
+                    monoChip(
+                        title: lang.t("settings.appearance.size.width.\(preset.rawValue)"),
+                        selected: model.islandWidthPreset == preset
+                    ) { model.islandWidthPreset = preset }
+                }
+            }
+            HStack(spacing: 8) {
+                Text(lang.t("settings.appearance.size.text"))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .frame(width: 80, alignment: .leading)
+                ForEach(IslandTextSizePreset.allCases) { preset in
+                    monoChip(
+                        title: lang.t("settings.appearance.size.text.\(preset.rawValue)"),
+                        selected: model.islandTextSizePreset == preset
+                    ) { model.islandTextSizePreset = preset }
+                }
             }
         }
     }
