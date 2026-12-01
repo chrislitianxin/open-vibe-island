@@ -777,6 +777,16 @@ final class AppModel {
         state.sessions
     }
 
+    /// Height of the install-hooks hint above the session list, including its top padding.
+    /// The panel controller adds it on top of the session content height.
+    var measuredHooksHintHeight: CGFloat = 0 {
+        didSet {
+            if abs(measuredHooksHintHeight - oldValue) >= 2 {
+                overlay.refreshOverlayPlacementIfVisible()
+            }
+        }
+    }
+
     /// Measured by SwiftUI GeometryReader in notification mode. Used by panel controller for sizing.
     /// Uses a tolerance of 2pt to avoid infinite layout loops caused by floating-point jitter
     /// in GeometryReader measurements across consecutive layout passes.
