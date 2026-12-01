@@ -107,7 +107,7 @@ Think of it as an open-source [Vibe Island](https://vibeisland.app/) — **free,
 | Notch / top-bar overlay | Notch area on notch Macs, top-center bar on others |
 | Settings | Hook install/uninstall, usage dashboard |
 | Notification mode | Auto-height panel for permission requests and session events |
-| Notification sounds | Configurable system sounds, mute toggle |
+| Notification sounds | Island chimes for prompts and completions, or any system sound, mute toggle |
 | i18n | English, Simplified Chinese |
 | Session discovery | Auto-discover from local transcripts, persist across launches |
 | Auto-update | Sparkle-based automatic updates |
@@ -321,7 +321,7 @@ Developers who already live in the terminal and want a better way to work with c
 - **Notch overlay** — On Macs with a built-in notch, the island sits in the notch area; on external displays or non-notch Macs, it falls back to a compact top-center bar
 - **Settings** — Hook install/uninstall, Codex/Claude usage dashboard, General, Display, Sound, Shortcuts, Lab (advanced), About
 - **Notification mode** — Auto-height notification panel for permission requests and session events
-- **Notification sounds** — Configurable system sounds (default: Bottle) with mute toggle
+- **Notification sounds** — Island chimes that differ for prompts and completions (default), or any system sound, with mute toggle
 - **i18n** — English and Simplified Chinese
 
 ### Session Management

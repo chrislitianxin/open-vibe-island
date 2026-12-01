@@ -25,6 +25,7 @@ final class AppModel {
     private static let islandCenterLabelDefaultsKey = "appearance.island.v6.centerLabel"
     private static let showCodexUsageDefaultsKey = "app.showCodexUsage"
     private static let completionReplyEnabledDefaultsKey = "feature.completionReply.enabled"
+    private static let promptHotKeysEnabledDefaultsKey = "feature.promptHotKeys.enabled"
     private static let suppressFrontmostNotificationsDefaultsKey = "app.suppressFrontmostNotifications"
     private static let parkedDesktopGroupIDsDefaultsKey = "claudeDesktop.parkedGroupIDs"
     private static let legacyIslandSessionStateIndicatorDefaultsKey = "appearance.island.v8.stateIndicator"
@@ -310,6 +311,13 @@ final class AppModel {
             refreshOverlayPlacementIfVisible()
         }
     }
+    var promptHotKeysEnabled: Bool = true {
+        didSet {
+            guard hasFinishedInit, promptHotKeysEnabled != oldValue else { return }
+            UserDefaults.standard.set(promptHotKeysEnabled, forKey: Self.promptHotKeysEnabledDefaultsKey)
+        }
+    }
+    @ObservationIgnored private lazy var promptHotKeys = PromptHotKeyCoordinator(model: self)
     var suppressFrontmostNotifications: Bool = true {
         didSet {
             guard hasFinishedInit, suppressFrontmostNotifications != oldValue else { return }
@@ -660,6 +668,7 @@ final class AppModel {
             Self.hapticFeedbackEnabledDefaultsKey: false,
             Self.keepNotchOpenUntilDecisionDefaultsKey: false,
             Self.completionReplyEnabledDefaultsKey: false,
+            Self.promptHotKeysEnabledDefaultsKey: true,
             Self.suppressFrontmostNotificationsDefaultsKey: true,
         ])
         isSoundMuted = UserDefaults.standard.bool(forKey: Self.soundMutedDefaultsKey)
@@ -677,6 +686,7 @@ final class AppModel {
             )
         }
         completionReplyEnabled = UserDefaults.standard.bool(forKey: Self.completionReplyEnabledDefaultsKey)
+        promptHotKeysEnabled = UserDefaults.standard.bool(forKey: Self.promptHotKeysEnabledDefaultsKey)
         launchAtLoginEnabled = LaunchAtLoginService.shared.isEnabled
         appearanceSettingsProfile = IslandAppearanceDisplayProfile(
             rawValue: UserDefaults.standard.string(forKey: Self.appearanceProfileSettingsDefaultsKey) ?? ""
@@ -781,6 +791,16 @@ final class AppModel {
 
     var allSessions: [AgentSession] {
         state.sessions
+    }
+
+    /// Height of the install-hooks hint above the session list, including its top padding.
+    /// The panel controller adds it on top of the session content height.
+    var measuredHooksHintHeight: CGFloat = 0 {
+        didSet {
+            if abs(measuredHooksHintHeight - oldValue) >= 2 {
+                overlay.refreshOverlayPlacementIfVisible()
+            }
+        }
     }
 
     /// Measured by SwiftUI GeometryReader in notification mode. Used by panel controller for sizing.
@@ -1271,6 +1291,7 @@ final class AppModel {
             return
         }
         hasStarted = true
+        promptHotKeys.start()
 
         if loadRuntimeState {
             isResolvingInitialLiveSessions = true
@@ -1443,6 +1464,8 @@ final class AppModel {
     private func refreshOverlayPlacementIfVisible() { overlay.refreshOverlayPlacementIfVisible() }
     func notePointerInsideIslandSurface() { overlay.notePointerInsideIslandSurface() }
     func handlePointerExitedIslandSurface() { overlay.handlePointerExitedIslandSurface() }
+    var isPointerOverOpenedIsland: Bool { overlay.isPointerOverOpenedIsland }
+    func updatePointerOverOpenedIsland(_ isOver: Bool) { overlay.updatePointerOverOpenedIsland(isOver) }
     private func presentNotificationSurface(_ surface: IslandSurface) { overlay.presentNotificationSurface(surface) }
     private func reconcileIslandSurfaceAfterStateChange() { overlay.reconcileIslandSurfaceAfterStateChange() }
     private func dismissNotificationSurfaceIfPresent(for sessionID: String) { overlay.dismissNotificationSurfaceIfPresent(for: sessionID) }
