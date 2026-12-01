@@ -302,7 +302,7 @@ struct SoundSettingsPane: View {
                 List(availableSounds, id: \.self) { name in
                     Button {
                         model.selectedSoundName = name
-                        NotificationSoundService.play(name)
+                        NotificationSoundService.preview(name)
                     } label: {
                         HStack {
                             Text(name)
