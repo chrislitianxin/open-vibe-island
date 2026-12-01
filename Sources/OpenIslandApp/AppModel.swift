@@ -1163,6 +1163,9 @@ final class AppModel {
         }
         hasStarted = true
         promptHotKeys.start()
+        if deskTabEnabled {
+            desk.start()
+        }
 
         if loadRuntimeState {
             isResolvingInitialLiveSessions = true
@@ -1190,9 +1193,6 @@ final class AppModel {
                 hooks.startCodexUsageMonitoringIfNeeded()
             }
             updateChecker.startIfNeeded()
-            if deskTabEnabled {
-                desk.start()
-            }
 
         } else {
             isResolvingInitialLiveSessions = false

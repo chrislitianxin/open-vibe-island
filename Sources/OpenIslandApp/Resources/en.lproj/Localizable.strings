@@ -256,3 +256,5 @@
 "desk.project.idle" = "idle";
 "settings.lab.deskTab" = "Desk tab";
 "settings.lab.deskTabDesc" = "Adds a Desk tab to the opened island. It reads ~/.claude/agent-desk/desk.json and runs desk.py every 10 minutes.";
+"desk.showAll" = "Show all %lld";
+"desk.showFewer" = "Show fewer";

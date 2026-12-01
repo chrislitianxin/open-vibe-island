@@ -6,11 +6,14 @@ import SwiftUI
 /// Claude pane; a row here only opens its session or PR.
 struct DeskPanelView: View {
     static let maxHeight: CGFloat = 560
+    static let collapsedQuestionCount = 8
 
     var store: DeskStore
     var lang: LanguageManager
     var sideInset: CGFloat
     var onOpen: (URL) -> Void
+
+    @State private var showsAllQuestions = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -39,7 +42,10 @@ struct DeskPanelView: View {
 
             if let desk = store.desk, let builtAt = desk.builtAt {
                 let isStale = now.timeIntervalSince(builtAt) > DeskStore.staleAfter
-                Text(lang.t("desk.updated", builtAt.formatted(date: .omitted, time: .shortened)))
+                Text(lang.t("desk.updated", builtAt.formatted(
+                    date: Calendar.current.isDate(builtAt, inSameDayAs: now) ? .omitted : .abbreviated,
+                    time: .shortened
+                )))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(V6Palette.paper.opacity(0.4))
                 if isStale {
@@ -163,7 +169,8 @@ struct DeskPanelView: View {
     private func waitingSection(_ questions: [DeskFile.Question]) -> some View {
         if !questions.isEmpty {
             sectionHeader(lang.t("desk.section.waiting"), count: questions.count, tint: IslandDesignPalette.Status.waitingForAnswer)
-            ForEach(Array(questions.enumerated()), id: \.offset) { _, question in
+            let shown = showsAllQuestions ? questions : Array(questions.prefix(Self.collapsedQuestionCount))
+            ForEach(Array(shown.enumerated()), id: \.offset) { _, question in
                 DeskRow(url: Self.sessionURL(for: question), sideInset: sideInset, onOpen: onOpen) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(question.question)
@@ -182,6 +189,18 @@ struct DeskPanelView: View {
                         .truncationMode(.tail)
                     }
                 }
+            }
+            if questions.count > Self.collapsedQuestionCount {
+                Button {
+                    showsAllQuestions.toggle()
+                } label: {
+                    Text(showsAllQuestions ? lang.t("desk.showFewer") : lang.t("desk.showAll", questions.count))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(0.45))
+                        .padding(.horizontal, sideInset)
+                        .padding(.vertical, 4)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -319,7 +338,10 @@ struct DeskPanelView: View {
         var body: CGFloat = 60
         if !desk.errors.isEmpty { body += 14 + CGFloat(desk.errors.count) * 16 }
         let sectionHeader: CGFloat = 32
-        if !desk.questions.isEmpty { body += sectionHeader + CGFloat(desk.questions.count) * 50 }
+        if !desk.questions.isEmpty {
+            let rows = min(desk.questions.count, collapsedQuestionCount)
+            body += sectionHeader + CGFloat(rows) * 50 + (desk.questions.count > rows ? 22 : 0)
+        }
         if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * 30 }
         if !desk.reviews.isEmpty {
             body += sectionHeader + CGFloat(desk.reviews.count) * 30 + (desk.reviewsMore > 0 ? 22 : 0)

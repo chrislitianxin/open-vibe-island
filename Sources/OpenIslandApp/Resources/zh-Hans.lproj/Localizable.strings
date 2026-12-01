@@ -256,3 +256,5 @@
 "desk.project.idle" = "空闲";
 "settings.lab.deskTab" = "工作台标签页";
 "settings.lab.deskTabDesc" = "在展开的灵动岛中添加工作台标签页。读取 ~/.claude/agent-desk/desk.json，每 10 分钟运行一次 desk.py。";
+"desk.showAll" = "显示全部 %lld 个";
+"desk.showFewer" = "收起";

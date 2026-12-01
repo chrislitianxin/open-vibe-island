@@ -255,3 +255,5 @@
 "desk.project.idle" = "閒置";
 "settings.lab.deskTab" = "工作台分頁";
 "settings.lab.deskTabDesc" = "在展開的動態島中加入工作台分頁。讀取 ~/.claude/agent-desk/desk.json，每 10 分鐘執行一次 desk.py。";
+"desk.showAll" = "顯示全部 %lld 個";
+"desk.showFewer" = "收合";

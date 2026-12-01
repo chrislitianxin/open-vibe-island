@@ -9,6 +9,7 @@ struct HarnessLaunchConfiguration {
     let captureDelay: TimeInterval?
     let autoExitAfter: TimeInterval?
     let artifactDirectoryURL: URL?
+    let panelTab: IslandPanelTab?
 
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         scenario = Self.scenarioValue(from: environment["OPEN_ISLAND_HARNESS_SCENARIO"])
@@ -37,6 +38,9 @@ struct HarnessLaunchConfiguration {
         artifactDirectoryURL = Self.directoryURLValue(
             from: environment["OPEN_ISLAND_HARNESS_ARTIFACT_DIR"]
         )
+        panelTab = environment["OPEN_ISLAND_HARNESS_PANEL_TAB"].flatMap {
+            IslandPanelTab(rawValue: $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+        }
     }
 
     private static func scenarioValue(from rawValue: String?) -> IslandDebugScenario? {
