@@ -18,6 +18,19 @@ struct DeskPanelViewTests {
     }
 
     @Test
+    func pullRequestBarSplitsMergedAndNeedsYouOverMergedPlusOpen() {
+        let split = DeskPanelView.pullRequestBarFractions(.init(merged: 3, open: 13, needsYou: 4))
+        #expect(split.merged == 3.0 / 16.0)
+        #expect(split.needsYou == 4.0 / 16.0)
+
+        let empty = DeskPanelView.pullRequestBarFractions(.init(merged: 0, open: 0, needsYou: 0))
+        #expect(empty.merged == 0 && empty.needsYou == 0)
+
+        let overCounted = DeskPanelView.pullRequestBarFractions(.init(merged: 1, open: 1, needsYou: 5))
+        #expect(overCounted.merged + overCounted.needsYou <= 1)
+    }
+
+    @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))
         for result in [DeskLoadResult.missing, .unreadable("bad"), .unsupportedSchema(2), loaded] {

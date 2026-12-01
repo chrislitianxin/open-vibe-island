@@ -253,6 +253,8 @@
 "desk.project.waiting" = "等待";
 "desk.project.running" = "執行中";
 "desk.project.idle" = "閒置";
+"desk.project.prs" = "已合併 %lld · 進行中 %lld";
+"desk.project.needsYou" = "%lld 個待你處理";
 "settings.lab.deskTab" = "工作台分頁";
 "settings.lab.deskTabDesc" = "在展開的動態島中加入工作台分頁。讀取 ~/.claude/agent-desk/desk.json，每 10 分鐘執行一次 desk.py。";
 "desk.showAll" = "顯示全部 %lld 個";

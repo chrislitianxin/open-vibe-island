@@ -25,6 +25,21 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var waiting: Int
         public var running: Int
         public var idle: Int
+        public var prs: PullRequestCounts?
+    }
+
+    /// Your PRs from the project's sessions: merged in the last 7 days, open with an
+    /// update in 14 days, and open ones waiting on you (a subset of `open`).
+    public struct PullRequestCounts: Codable, Equatable, Sendable {
+        public var merged: Int
+        public var open: Int
+        public var needsYou: Int
+
+        public init(merged: Int, open: Int, needsYou: Int) {
+            self.merged = merged
+            self.open = open
+            self.needsYou = needsYou
+        }
     }
 
     public struct PullRequest: Codable, Equatable, Sendable {

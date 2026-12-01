@@ -254,6 +254,8 @@
 "desk.project.waiting" = "waiting";
 "desk.project.running" = "running";
 "desk.project.idle" = "idle";
+"desk.project.prs" = "%lld merged · %lld open";
+"desk.project.needsYou" = "%lld need you";
 "settings.lab.deskTab" = "Desk tab";
 "settings.lab.deskTabDesc" = "Adds a Desk tab to the opened island. It reads ~/.claude/agent-desk/desk.json and runs desk.py every 10 minutes.";
 "desk.showAll" = "Show all %lld";

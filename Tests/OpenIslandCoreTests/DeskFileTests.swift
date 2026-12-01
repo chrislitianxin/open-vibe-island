@@ -16,7 +16,7 @@ struct DeskFileTests {
         {"hours": 5.9, "kind": "outward", "question": "Question 3?", "title": "CLI session", "transcriptId": "00000002-1111-4000-8000-000000000000"}
       ],
       "projects": [
-        {"id": "cg-0", "name": "Project 1", "total": 30, "done": 0, "waiting": 6, "running": 0, "idle": 24},
+        {"id": "cg-0", "name": "Project 1", "total": 30, "done": 0, "waiting": 6, "running": 0, "idle": 24, "prs": {"merged": 13, "open": 2, "needsYou": 1}},
         {"id": "cg-1", "name": "Project 2", "total": 113, "done": 3, "waiting": 5, "running": 3, "idle": 102}
       ],
       "prs": [
@@ -57,6 +57,8 @@ struct DeskFileTests {
         #expect(desk.questions[2].sessionId == nil)
         #expect(desk.questions[2].link == nil)
         #expect(desk.projects.map(\.total) == [30, 113])
+        #expect(desk.projects[0].prs == DeskFile.PullRequestCounts(merged: 13, open: 2, needsYou: 1))
+        #expect(desk.projects[1].prs == nil)
         #expect(desk.prs.map(\.action) == ["Merge", "Merge", "Resolve conflict"])
         #expect(desk.reviewsOwed == 34)
         #expect(desk.staleTotal == 95)

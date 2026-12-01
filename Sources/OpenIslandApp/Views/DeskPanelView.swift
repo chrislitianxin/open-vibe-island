@@ -266,6 +266,58 @@ struct DeskPanelView: View {
         if !projects.isEmpty {
             sectionHeader(lang.t("desk.section.projects"), count: projects.count, tint: V6Palette.paper.opacity(0.5))
             ForEach(Array(projects.enumerated()), id: \.offset) { _, project in
+                if let prs = project.prs {
+                    projectPullRequestRow(project.name, prs)
+                } else {
+                    projectSessionRow(project)
+                }
+            }
+        }
+    }
+
+    private func projectPullRequestRow(_ name: String, _ prs: DeskFile.PullRequestCounts) -> some View {
+        let fractions = Self.pullRequestBarFractions(prs)
+        return HStack(spacing: 10) {
+            Text(name)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.82))
+                .lineLimit(1)
+                .frame(width: 140, alignment: .leading)
+            (Text(lang.t("desk.project.prs", prs.merged, prs.open))
+                .foregroundColor(V6Palette.paper.opacity(0.72))
+                + (prs.needsYou > 0
+                    ? Text(" · " + lang.t("desk.project.needsYou", prs.needsYou))
+                        .foregroundColor(IslandDesignPalette.Status.waitingForAnswer)
+                    : Text("")))
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            GeometryReader { geometry in
+                HStack(spacing: 0) {
+                    Rectangle().fill(IslandDesignPalette.Status.completed)
+                        .frame(width: geometry.size.width * fractions.merged)
+                    Rectangle().fill(IslandDesignPalette.Status.waitingForAnswer)
+                        .frame(width: geometry.size.width * fractions.needsYou)
+                    Spacer(minLength: 0)
+                }
+            }
+            .frame(width: 56, height: 5)
+            .background(V6Palette.paper.opacity(0.12))
+            .clipShape(Capsule())
+        }
+        .padding(.horizontal, sideInset)
+        .padding(.vertical, 6)
+    }
+
+    /// Shares of the bar: merged PRs, then open PRs that wait on you, out of merged plus open.
+    static func pullRequestBarFractions(_ prs: DeskFile.PullRequestCounts) -> (merged: CGFloat, needsYou: CGFloat) {
+        let total = max(0, prs.merged) + max(0, prs.open)
+        guard total > 0 else { return (0, 0) }
+        let needsYou = min(max(0, prs.needsYou), max(0, prs.open))
+        return (CGFloat(max(0, prs.merged)) / CGFloat(total), CGFloat(needsYou) / CGFloat(total))
+    }
+
+    private func projectSessionRow(_ project: DeskFile.Project) -> some View {
                 HStack(spacing: 8) {
                     Text(project.name)
                         .font(.system(size: 11.5, weight: .medium))
@@ -282,8 +334,6 @@ struct DeskPanelView: View {
                 }
                 .padding(.horizontal, sideInset)
                 .padding(.vertical, 6)
-            }
-        }
     }
 
     private func projectCount(_ count: Int, _ label: String, tint: Color) -> some View {

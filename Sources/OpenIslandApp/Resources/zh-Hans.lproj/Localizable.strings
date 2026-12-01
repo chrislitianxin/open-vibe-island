@@ -254,6 +254,8 @@
 "desk.project.waiting" = "等待";
 "desk.project.running" = "运行中";
 "desk.project.idle" = "空闲";
+"desk.project.prs" = "已合并 %lld · 进行中 %lld";
+"desk.project.needsYou" = "%lld 个待你处理";
 "settings.lab.deskTab" = "工作台标签页";
 "settings.lab.deskTabDesc" = "在展开的灵动岛中添加工作台标签页。读取 ~/.claude/agent-desk/desk.json，每 10 分钟运行一次 desk.py。";
 "desk.showAll" = "显示全部 %lld 个";
