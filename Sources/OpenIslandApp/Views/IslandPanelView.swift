@@ -469,7 +469,7 @@ struct IslandPanelView: View {
                 sessionBootstrapPlaceholder
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
-            } else if model.islandListSessions.isEmpty {
+            } else if model.islandSessionSections.allSatisfy({ $0.sessions.isEmpty }) {
                 emptyState
                     .padding(.horizontal, 18)
                     .padding(.top, 8)
@@ -630,6 +630,9 @@ struct IslandPanelView: View {
                     presentation: .notification,
                     sideInset: sessionListSideInset,
                     lang: model.lang,
+                    desktop: model.desktopInfo(for: session),
+                    isWaitingOnUser: model.isWaitingOnUser(session),
+                    waitingSince: model.waitingSince(session),
                     onApprove: { model.approvePermission(for: session.id, action: $0) },
                     onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                     onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -660,7 +663,7 @@ struct IslandPanelView: View {
                             sessionSectionHeader(section)
                         }
 
-                        ForEach(section.sessions) { session in
+                        ForEach(visibleSessions(in: section)) { session in
                             IslandSessionRow(
                                 session: session,
                                 referenceDate: referenceDate,
@@ -671,6 +674,9 @@ struct IslandPanelView: View {
                                 isInteractive: model.notchStatus == .opened,
                                 sideInset: sessionListSideInset,
                                 lang: model.lang,
+                                desktop: model.desktopInfo(for: session),
+                                isWaitingOnUser: model.isWaitingOnUser(session),
+                                waitingSince: model.waitingSince(session),
                                 onApprove: { model.approvePermission(for: session.id, action: $0) },
                                 onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                                 onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -710,7 +716,7 @@ struct IslandPanelView: View {
                     sessionSectionHeader(section)
                 }
 
-                ForEach(section.sessions) { session in
+                ForEach(visibleSessions(in: section)) { session in
                     IslandSessionRow(
                         session: session,
                         referenceDate: referenceDate,
@@ -721,6 +727,9 @@ struct IslandPanelView: View {
                         isInteractive: model.notchStatus == .opened,
                         sideInset: sessionListSideInset,
                         lang: model.lang,
+                        desktop: model.desktopInfo(for: session),
+                        isWaitingOnUser: model.isWaitingOnUser(session),
+                        waitingSince: model.waitingSince(session),
                         onApprove: { model.approvePermission(for: session.id, action: $0) },
                         onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                         onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -835,19 +844,61 @@ struct IslandPanelView: View {
         return "\(item.count) \(compact ? item.compactTitle : item.title)"
     }
 
+    private func visibleSessions(in section: IslandSessionSection) -> [AgentSession] {
+        guard section.isFolded, !model.expandedIslandSectionIDs.contains(section.id) else {
+            return section.sessions
+        }
+        return []
+    }
+
     private func sessionSectionHeader(_ section: IslandSessionSection) -> some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(sectionTint(for: section))
-                .frame(width: 7, height: 7)
+        let isSidebarSection = section.id.hasPrefix("sidebar-")
+        let waiting = section.sessions.filter { model.isWaitingOnUser($0) }.count
+        let running = section.sessions.filter { $0.phase == .running }.count
+        return HStack(spacing: 8) {
+            if section.isFolded {
+                Image(systemName: model.expandedIslandSectionIDs.contains(section.id) ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(V6Palette.paper.opacity(0.45))
+                    .frame(width: 7)
+            } else {
+                Circle()
+                    .fill(sectionTint(for: section))
+                    .frame(width: 7, height: 7)
+            }
             Text(sessionSectionTitle(for: section).uppercased())
                 .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .foregroundStyle(sectionLabelColor(for: section))
-            Text("\(section.sessions.count)")
-                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                .foregroundStyle(V6Palette.paper.opacity(0.4))
+                .lineLimit(1)
+            if !isSidebarSection {
+                Text("\(section.sessions.count)")
+                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .foregroundStyle(V6Palette.paper.opacity(0.4))
+            }
             Spacer(minLength: 0)
+            if isSidebarSection {
+                if waiting > 0 {
+                    Text(lang.t("island.section.waitingCount", waiting))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer.opacity(section.isFolded ? 0.6 : 1))
+                }
+                if running > 0 {
+                    Text(lang.t("island.section.runningCount", running))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(0.4))
+                }
+                if waiting == 0, running == 0 {
+                    Text("\(section.sessions.count)")
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(V6Palette.paper.opacity(0.4))
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard section.isFolded else { return }
+            model.toggleIslandSectionExpanded(section.id)
         }
         .padding(.leading, sessionListSideInset)
         .padding(.trailing, sessionListSideInset)
@@ -863,6 +914,9 @@ struct IslandPanelView: View {
 
     private func sectionTint(for section: IslandSessionSection) -> Color {
         guard let first = section.sessions.first else { return IslandDesignPalette.Status.idle }
+        if section.id.hasPrefix("sidebar-"), model.isWaitingOnUser(first) {
+            return IslandDesignPalette.Status.waitingForAnswer
+        }
         if section.id == "state-idle" { return IslandDesignPalette.Status.idle }
         return IslandDesignPalette.Status.tint(for: first.phase)
     }
@@ -880,6 +934,8 @@ struct IslandPanelView: View {
             return IslandDesignPalette.Status.waitingForApproval.opacity(0.86)
         case "state-answer":
             return IslandDesignPalette.Status.waitingForAnswer.opacity(0.86)
+        case "sidebar-parked":
+            return V6Palette.paper.opacity(0.4)
         default:
             return V6Palette.paper.opacity(0.7)
         }
@@ -1282,6 +1338,9 @@ private struct IslandSessionRow: View {
     var presentation: IslandSessionRowPresentation = .list
     var sideInset: CGFloat = 16
     var lang: LanguageManager = .shared
+    var desktop: ClaudeDesktopSessionInfo?
+    var isWaitingOnUser = false
+    var waitingSince: Date?
     var onApprove: ((ApprovalAction) -> Void)?
     var onAnswer: ((QuestionPromptResponse) -> Void)?
     var onReply: ((String) -> Void)?
@@ -1309,6 +1368,24 @@ private struct IslandSessionRow: View {
             : ((showsDetail && rawPresence == .inactive) ? .active : rawPresence)
         return VStack(alignment: .leading, spacing: 0) {
             rowSummary(presence: presence, showsDetail: showsDetail)
+
+            if isWaitingOnUser, let question = desktop?.waitingQuestion {
+                Text(question)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(IslandDesignPalette.Status.waitingForAnswer.opacity(0.1))
+                    )
+                    .padding(.leading, detailLeadingInset)
+                    .padding(.trailing, sideInset)
+                    .padding(.bottom, 10)
+            }
 
             if showsDetail {
                 rowAuxiliaryDetails(presence: presence)
@@ -1365,7 +1442,7 @@ private struct IslandSessionRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                if showsDetail,
+                if !isWaitingOnUser, showsDetail,
                    let promptLine = summaryPromptLineText {
                     Text(promptLine)
                         .font(.system(size: 11.2, weight: .medium))
@@ -1382,13 +1459,26 @@ private struct IslandSessionRow: View {
                 if session.isRemote {
                     sideBadge("SSH")
                 }
-                if let terminalBadge = session.spotlightTerminalBadge {
+                if let pullRequest = desktop?.openPullRequest {
+                    sideBadge(pullRequest.label)
+                } else if let terminalBadge = session.spotlightTerminalBadge {
                     sideBadge(terminalBadge)
                 }
-                Text(session.spotlightAgeBadge)
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(summaryAgeColor(for: presence))
-                    .frame(minWidth: 30, alignment: .trailing)
+                if isWaitingOnUser, let waitingSince {
+                    Text(AppModel.compactAge(since: waitingSince))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(
+                            Date.now.timeIntervalSince(waitingSince) >= 48 * 3600
+                                ? IslandDesignPalette.Status.waitingForApproval
+                                : IslandDesignPalette.Status.waitingForAnswer
+                        )
+                        .frame(minWidth: 30, alignment: .trailing)
+                } else {
+                    Text(session.spotlightAgeBadge)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(summaryAgeColor(for: presence))
+                        .frame(minWidth: 30, alignment: .trailing)
+                }
                 detailToggleButton(isOpen: showsDetail)
                     .opacity(showsDetail || isHighlighted || presentation == .notification ? 1 : 0)
                 if let onDismiss {
@@ -1404,7 +1494,8 @@ private struct IslandSessionRow: View {
 
     @ViewBuilder
     private func rowAuxiliaryDetails(presence: IslandSessionPresence) -> some View {
-        if !shouldShowEmbeddedDetailBody,
+        if !isWaitingOnUser,
+           !shouldShowEmbeddedDetailBody,
            let activityLine = session.spotlightActivityLineText ?? expandedActivityLineText {
             Text(activityLine)
                 .font(.system(size: 11, weight: .medium))
@@ -1518,6 +1609,9 @@ private struct IslandSessionRow: View {
     }
 
     private var summaryHeadlineText: String {
+        if let title = desktop?.title {
+            return title
+        }
         if presentation == .notification, session.phase == .completed {
             return notificationWorkspaceHeadlineText
         }

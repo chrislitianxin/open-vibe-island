@@ -27,6 +27,7 @@ final class AppModel {
     private static let completionReplyEnabledDefaultsKey = "feature.completionReply.enabled"
     private static let promptHotKeysEnabledDefaultsKey = "feature.promptHotKeys.enabled"
     private static let suppressFrontmostNotificationsDefaultsKey = "app.suppressFrontmostNotifications"
+    private static let parkedDesktopGroupIDsDefaultsKey = "claudeDesktop.parkedGroupIDs"
     private static let legacyIslandSessionStateIndicatorDefaultsKey = "appearance.island.v8.stateIndicator"
     private static let legacyIslandSessionGroupDefaultsKey = "appearance.island.v8.sessionGroup"
     private static let legacyIslandSessionSortDefaultsKey = "appearance.island.v8.sessionSort"
@@ -323,6 +324,20 @@ final class AppModel {
             UserDefaults.standard.set(suppressFrontmostNotifications, forKey: Self.suppressFrontmostNotificationsDefaultsKey)
         }
     }
+    /// Claude Desktop sidebar groups whose sessions never play a sound or
+    /// open the island, and fold into one section at the bottom of the list.
+    var parkedDesktopGroupIDs: Set<String> = [] {
+        didSet {
+            guard hasFinishedInit, parkedDesktopGroupIDs != oldValue else { return }
+            UserDefaults.standard.set(Array(parkedDesktopGroupIDs).sorted(), forKey: Self.parkedDesktopGroupIDsDefaultsKey)
+        }
+    }
+
+    /// Island section ids the user unfolded.
+    var expandedIslandSectionIDs: Set<String> = []
+
+    let desktopSidebar = ClaudeDesktopSidebarStore()
+
     var launchAtLoginEnabled: Bool = false {
         didSet {
             guard !isApplyingLaunchAtLogin, hasFinishedInit, launchAtLoginEnabled != oldValue else { return }
@@ -662,6 +677,7 @@ final class AppModel {
         hapticFeedbackEnabled = UserDefaults.standard.bool(forKey: Self.hapticFeedbackEnabledDefaultsKey)
         keepNotchOpenUntilDecision = UserDefaults.standard.bool(forKey: Self.keepNotchOpenUntilDecisionDefaultsKey)
         suppressFrontmostNotifications = UserDefaults.standard.bool(forKey: Self.suppressFrontmostNotificationsDefaultsKey)
+        parkedDesktopGroupIDs = Set(UserDefaults.standard.stringArray(forKey: Self.parkedDesktopGroupIDsDefaultsKey) ?? [])
         if UserDefaults.standard.object(forKey: Self.showCodexUsageDefaultsKey) != nil {
             showCodexUsage = UserDefaults.standard.bool(forKey: Self.showCodexUsageDefaultsKey)
         } else {
@@ -808,7 +824,121 @@ final class AppModel {
     }
 
     var islandListSessions: [AgentSession] {
-        islandSessionSections.flatMap(\.sessions)
+        islandSessionSections
+            .filter { !$0.isFolded || expandedIslandSectionIDs.contains($0.id) }
+            .flatMap(\.sessions)
+    }
+
+    // MARK: - Claude Desktop sidebar
+
+    func desktopInfo(for session: AgentSession) -> ClaudeDesktopSessionInfo? {
+        guard let key = Self.desktopLookupKey(for: session) else { return nil }
+        return desktopSidebar.snapshot.info(for: key)
+    }
+
+    /// The session's last turn ended on a question for the user.
+    func isWaitingOnUser(_ session: AgentSession) -> Bool {
+        session.phase == .completed && desktopInfo(for: session)?.waitingQuestion != nil
+    }
+
+    /// Parking belongs to the sidebar grouping, where its control and its
+    /// folded section live; under another grouping nothing is parked.
+    func isParked(_ session: AgentSession) -> Bool {
+        guard islandSessionGroup == .sidebar,
+              let groupID = desktopInfo(for: session)?.groupID else { return false }
+        return parkedDesktopGroupIDs.contains(groupID)
+    }
+
+    /// Sessions waiting on the user outside parked groups, oldest first.
+    var waitingOnUserSessions: [AgentSession] {
+        surfacedSessions
+            .filter { isWaitingOnUser($0) && !isParked($0) }
+            .sorted { waitingSince($0) < waitingSince($1) }
+    }
+
+    func waitingSince(_ session: AgentSession) -> Date {
+        desktopInfo(for: session)?.lastTurnEndedAt ?? session.updatedAt
+    }
+
+    func toggleIslandSectionExpanded(_ sectionID: String) {
+        if expandedIslandSectionIDs.contains(sectionID) {
+            expandedIslandSectionIDs.remove(sectionID)
+        } else {
+            expandedIslandSectionIDs.insert(sectionID)
+        }
+        overlay.refreshOverlayPlacementIfVisible()
+    }
+
+    private static func desktopLookupKey(for session: AgentSession) -> AgentSessionLookupKey? {
+        guard session.tool == .claudeCode else { return nil }
+        var ids: [String] = []
+        if let cliID = session.jumpTarget?.claudeSessionID, !cliID.isEmpty { ids.append(cliID) }
+        if !ids.contains(session.id), !session.id.hasPrefix(syntheticClaudeSessionPrefix) { ids.append(session.id) }
+        return ids.isEmpty ? nil : AgentSessionLookupKey(candidateIDs: ids)
+    }
+
+    private func startDesktopSidebarIfNeeded() {
+        desktopSidebar.trackedSessions = { [weak self] in
+            guard let self else { return [] }
+            return self.surfacedSessions.compactMap(Self.desktopLookupKey(for:))
+        }
+        desktopSidebar.onChange = { [weak self] in
+            self?.overlay.refreshOverlayPlacementIfVisible()
+        }
+        desktopSidebar.start()
+    }
+
+    /// Sections in Claude Desktop sidebar order. Inside a section: sessions
+    /// waiting on the user (oldest first), then approvals and questions, then
+    /// running, then the rest. Parked groups fold into one section at the end.
+    private func sidebarSections(for sessions: [AgentSession]) -> [IslandSessionSection] {
+        let snapshot = desktopSidebar.snapshot
+        guard !snapshot.sessionsByCLIID.isEmpty else {
+            return [IslandSessionSection(id: "all", title: "island.section.sessions", sessions: sessions)]
+        }
+
+        var byGroup: [String: [AgentSession]] = [:]
+        var ungrouped: [AgentSession] = []
+        for session in sessions {
+            if let groupID = desktopInfo(for: session)?.groupID, snapshot.group(id: groupID) != nil {
+                byGroup[groupID, default: []].append(session)
+            } else {
+                ungrouped.append(session)
+            }
+        }
+
+        var sections: [IslandSessionSection] = []
+        var parked: [AgentSession] = []
+        for group in snapshot.groups {
+            guard let list = byGroup[group.id], !list.isEmpty else { continue }
+            if parkedDesktopGroupIDs.contains(group.id) {
+                parked += list
+            } else {
+                sections.append(IslandSessionSection(id: "sidebar-\(group.id)", title: group.name, sessions: sidebarOrdered(list)))
+            }
+        }
+        if !ungrouped.isEmpty {
+            sections.append(IslandSessionSection(id: "sidebar-ungrouped", title: "island.section.ungrouped", sessions: sidebarOrdered(ungrouped)))
+        }
+        if !parked.isEmpty {
+            sections.append(IslandSessionSection(id: "sidebar-parked", title: "island.section.parked", sessions: sidebarOrdered(parked), isFolded: true))
+        }
+        return sections
+    }
+
+    private func sidebarOrdered(_ sessions: [AgentSession]) -> [AgentSession] {
+        func rank(_ session: AgentSession) -> Int {
+            if isWaitingOnUser(session) { return 0 }
+            if session.phase.requiresAttention { return 1 }
+            if session.phase == .running { return 2 }
+            return 3
+        }
+        return sessions.enumerated().sorted { lhs, rhs in
+            let (l, r) = (rank(lhs.element), rank(rhs.element))
+            if l != r { return l < r }
+            if l == 0 { return waitingSince(lhs.element) < waitingSince(rhs.element) }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
     }
 
     var islandSessionSections: [IslandSessionSection] {
@@ -839,6 +969,8 @@ final class AppModel {
                 guard !list.isEmpty else { return nil }
                 return IslandSessionSection(id: "project-\(name)", title: name, sessions: list)
             }
+        case .sidebar:
+            return sidebarSections(for: sessions)
         }
     }
 
@@ -940,6 +1072,7 @@ final class AppModel {
         case .off:
             return nil
         case .sessionName:
+            if let title = desktopInfo(for: session)?.title { return title }
             let workspace = session.jumpTarget?.workspaceName ?? ""
             if !workspace.isEmpty { return workspace }
             return session.title.isEmpty ? session.tool.displayName : session.title
@@ -961,6 +1094,12 @@ final class AppModel {
         case .none:
             return nil
         case .count:
+            if let oldest = waitingOnUserSessions.first {
+                return .waiting(
+                    count: waitingOnUserSessions.count,
+                    oldestAge: Self.compactAge(since: waitingSince(oldest))
+                )
+            }
             let n = sessions.count
             guard n > 0 else { return nil }
             return .count(n)
@@ -988,6 +1127,14 @@ final class AppModel {
             }
             return cells.isEmpty ? nil : .agents(cells)
         }
+    }
+
+    /// "45m", "26h", "3d".
+    nonisolated static func compactAge(since date: Date, now: Date = .now) -> String {
+        let seconds = min(max(0, now.timeIntervalSince(date)), 999 * 86400)
+        if seconds < 3600 { return "\(max(1, Int(seconds / 60)))m" }
+        if seconds < 48 * 3600 { return "\(Int(seconds / 3600))h" }
+        return "\(Int(seconds / 86400))d"
     }
 
     private func stampAgentsGridObservationTickets(for sessions: [AgentSession]) {
@@ -1172,6 +1319,7 @@ final class AppModel {
                 hooks.startCodexUsageMonitoringIfNeeded()
             }
             updateChecker.startIfNeeded()
+            startDesktopSidebarIfNeeded()
 
         } else {
             isResolvingInitialLiveSessions = false
@@ -1630,7 +1778,9 @@ final class AppModel {
                 }
             }()
             let session = eventSessionID.flatMap { state.session(id: $0) }
-            relay.notifyEvent(event, session: session)
+            if !(session.map(isParked) ?? false) {
+                relay.notifyEvent(event, session: session)
+            }
         }
 
         if updateLastActionMessage {
@@ -1654,7 +1804,8 @@ final class AppModel {
         guard !wasAlreadyCompleted,
               notificationSurfaceIsEligibleForPresentation(surface, ingress: ingress),
               let sessionID = surface.sessionID,
-              let session = state.session(id: sessionID) else {
+              let session = state.session(id: sessionID),
+              !isParked(session) else {
             return
         }
 
