@@ -31,6 +31,26 @@ struct DeskPanelViewTests {
     }
 
     @Test
+    func reviewButtonStartsANewSessionWithPrReview() throws {
+        let review = try JSONDecoder().decode(
+            DeskFile.Review.self,
+            from: Data(#"{"ref": "web#7", "url": "https://github.com/example/web/pull/7", "title": "T", "author": "a", "age": 0.5}"#.utf8)
+        )
+        let url = try #require(DeskPanelView.reviewSessionURL(for: review))
+        let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+        #expect(components.scheme == "claude")
+        #expect(components.host == "code")
+        #expect(components.path == "/new")
+        #expect(components.queryItems == [URLQueryItem(name: "q", value: "/pr-review https://github.com/example/web/pull/7")])
+
+        let notHTTPS = try JSONDecoder().decode(
+            DeskFile.Review.self,
+            from: Data(#"{"ref": "x#1", "url": "javascript:alert(1)", "title": "T"}"#.utf8)
+        )
+        #expect(DeskPanelView.reviewSessionURL(for: notHTTPS) == nil)
+    }
+
+    @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))
         for result in [DeskLoadResult.missing, .unreadable("bad"), .unsupportedSchema(2), loaded] {

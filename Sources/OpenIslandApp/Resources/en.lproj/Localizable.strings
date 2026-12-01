@@ -250,6 +250,7 @@
 "desk.section.reviews" = "Reviews owed";
 "desk.section.projects" = "Projects";
 "desk.reviews.more" = "%lld more";
+"desk.review.start" = "Review";
 "desk.project.archived" = "%lld of %lld archived";
 "desk.project.waiting" = "waiting";
 "desk.project.running" = "running";
