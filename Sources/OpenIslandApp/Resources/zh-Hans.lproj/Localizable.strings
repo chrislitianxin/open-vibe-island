@@ -250,6 +250,9 @@
 "desk.section.reviews" = "待审查";
 "desk.section.projects" = "项目";
 "desk.reviews.more" = "还有 %lld 个";
+"desk.review.start" = "审查";
+"desk.pr.merge" = "合并";
+"desk.pr.address" = "处理反馈";
 "desk.project.archived" = "已归档 %lld / %lld";
 "desk.project.waiting" = "等待";
 "desk.project.running" = "运行中";

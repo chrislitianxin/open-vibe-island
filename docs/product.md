@@ -51,7 +51,7 @@ CLI coding agents are powerful, but they pull attention away from the editor and
 
 - **Notch overlay** — sits in the notch area on notch Macs, falls back to a compact top-center bar on external displays or non-notch Macs
 - **Settings** — hook install/uninstall, usage dashboard, General, Display, Sound, Shortcuts, Lab, About
-- **Desk tab (Lab, off by default)** — read-only view of `~/.claude/agent-desk/desk.json`, written by the external agent-desk producer: questions waiting on the user, PRs to act on, reviews owed and per-group progress
+- **Desk tab (Lab, off by default)** — view of `~/.claude/agent-desk/desk.json`, written by the external agent-desk producer: per-group PR progress, questions waiting on the user, PRs to act on and reviews owed. Review, Merge and Address buttons start a new Claude Code session with a prompt for that PR (`/pr-review`, a merge that checks approval, checks and conflicts first, `/address-pr-feedback`); the app never merges or replies itself
 - **Notification mode** — auto-height panel for permission requests and session events
 - **Notification sounds** — Island chimes that differ for prompts and completions, or any system sound, with mute toggle
 - **i18n** — English and Simplified Chinese

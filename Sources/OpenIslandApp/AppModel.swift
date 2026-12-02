@@ -1477,8 +1477,9 @@ final class AppModel {
     func notchClose() { overlay.notchClose() }
 
     func openDeskLink(_ url: URL) {
-        NSWorkspace.shared.open(url)
-        notchClose()
+        if NSWorkspace.shared.open(url) {
+            notchClose()
+        }
     }
 
     /// Whether click-outside (and similar accidental dismissals) should be
