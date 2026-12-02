@@ -8,7 +8,9 @@ import SwiftUI
 /// merges, closes or replies.
 struct DeskPanelView: View {
     static let maxHeight: CGFloat = 720
-    static let collapsedItemCount = 10
+    /// Questions shown before "Show all". PRs and reviews always show: hiding
+    /// them behind a long run of questions would hide every Merge and Review.
+    static let collapsedQuestionCount = 6
     static let projectColumns = 3
 
     var store: DeskStore
@@ -38,11 +40,13 @@ struct DeskPanelView: View {
 
     private func header(now: Date) -> some View {
         HStack(spacing: 8) {
-            if let desk = store.desk, let builtAt = desk.builtAt {
-                Text(lang.t("desk.updated", Self.relativeAge(builtAt, now: now)))
-                    .font(.system(size: 12 + IslandTextScale.offset, weight: .regular))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                if now.timeIntervalSince(builtAt) > DeskStore.staleAfter {
+            if let desk = store.desk {
+                if let builtAt = desk.builtAt {
+                    Text(lang.t("desk.updated", Self.relativeAge(builtAt, now: now)))
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .regular))
+                        .foregroundStyle(V6Palette.paper.opacity(0.6))
+                }
+                if desk.builtAt.map({ now.timeIntervalSince($0) > DeskStore.staleAfter }) ?? true {
                     Text(lang.t("desk.stale"))
                         .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
                         .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
@@ -76,7 +80,7 @@ struct DeskPanelView: View {
         case let .loaded(desk):
             VStack(alignment: .leading, spacing: 0) {
                 errorsBox(desk.errors + (store.lastProducerError.map { [$0] } ?? []))
-                needsYouSection(desk)
+                needsYouSection(desk, hasErrors: !desk.errors.isEmpty || store.lastProducerError != nil)
                 projectSection(desk.projects)
                 footer(desk)
             }
@@ -125,13 +129,15 @@ struct DeskPanelView: View {
     // MARK: - Needs you
 
     @ViewBuilder
-    private func needsYouSection(_ desk: DeskFile) -> some View {
+    private func needsYouSection(_ desk: DeskFile, hasErrors: Bool) -> some View {
         let items = Self.needsYouItems(desk)
         if items.isEmpty {
-            caughtUp(desk)
+            if !hasErrors {
+                caughtUp(desk)
+            }
         } else {
-            sectionTitle(lang.t("desk.section.needsYou"), count: items.count, countIsAccent: true)
-            let shown = showsAllItems ? items : Array(items.prefix(Self.collapsedItemCount))
+            sectionTitle(lang.t("desk.section.needsYou"), count: items.count)
+            let shown = showsAllItems ? items : Self.collapsed(items)
             ForEach(shown) { item in
                 DeskItemRow(
                     item: item,
@@ -142,7 +148,7 @@ struct DeskPanelView: View {
                     onOpen: onOpen
                 )
             }
-            if items.count > Self.collapsedItemCount {
+            if Self.collapsed(items).count < items.count {
                 Button {
                     showsAllItems.toggle()
                 } label: {
@@ -217,7 +223,7 @@ struct DeskPanelView: View {
     }
 
     private func projectCell(_ project: DeskFile.Project) -> some View {
-        let fractions = project.prs.map(Self.pullRequestBarFractions) ?? (merged: 0, needsYou: 0)
+        let merged = project.prs.map(Self.mergedFraction) ?? 0
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(project.name)
@@ -231,7 +237,7 @@ struct DeskPanelView: View {
             GeometryReader { geometry in
                 HStack(spacing: 0) {
                     Rectangle().fill(IslandDesignPalette.Status.completed)
-                        .frame(width: geometry.size.width * fractions.merged)
+                        .frame(width: geometry.size.width * merged)
                     Spacer(minLength: 0)
                 }
             }
@@ -261,7 +267,7 @@ struct DeskPanelView: View {
 
     private func footer(_ desk: DeskFile) -> some View {
         HStack(spacing: 12) {
-            if desk.staleTotal > 0, let url = URL(string: "https://github.com/pulls") {
+            if desk.staleTotal > 0, let url = Self.staleSearchURL {
                 Button { onOpen(url) } label: {
                     Text(lang.t("desk.footer.stale", desk.staleTotal))
                         .foregroundStyle(V6Palette.paper.opacity(0.72))
@@ -281,14 +287,14 @@ struct DeskPanelView: View {
         .padding(.top, 16)
     }
 
-    private func sectionTitle(_ title: String, count: Int, countIsAccent: Bool) -> some View {
+    private func sectionTitle(_ title: String, count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(.system(size: 13.5 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(V6Palette.paper)
             Text("\(count)")
                 .font(.system(size: 13 + IslandTextScale.offset, weight: .semibold).monospacedDigit())
-                .foregroundStyle(countIsAccent ? IslandDesignPalette.Status.waitingForAnswer : V6Palette.paper.opacity(0.6))
+                .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, sideInset)
@@ -356,6 +362,15 @@ struct DeskPanelView: View {
         return items
     }
 
+    static func collapsed(_ items: [DeskItem]) -> [DeskItem] {
+        var questions = 0
+        return items.filter { item in
+            guard item.kind == .question else { return true }
+            questions += 1
+            return questions <= collapsedQuestionCount
+        }
+    }
+
     // MARK: - Helpers
 
     /// Rough height for the panel window, which is sized before SwiftUI lays
@@ -371,12 +386,12 @@ struct DeskPanelView: View {
         var body: CGFloat = 0
         let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
         if errorCount > 0 { body += 14 + CGFloat(errorCount) * (36 + 2 * line) }
-        let items = needsYouItems(desk).count
-        if items == 0 {
+        let items = needsYouItems(desk)
+        if items.isEmpty {
             body += 70 + 2 * line
         } else {
-            let rows = min(items, collapsedItemCount)
-            body += 36 + line + CGFloat(rows) * (56 + 2 * line) + (items > rows ? 30 + line : 0)
+            let rows = collapsed(items).count
+            body += 36 + line + CGFloat(rows) * (56 + 2 * line) + (items.count > rows ? 30 + line : 0)
         }
         if !desk.projects.isEmpty {
             let gridRows = (desk.projects.count + projectColumns - 1) / projectColumns
@@ -386,16 +401,25 @@ struct DeskPanelView: View {
         return header + min(body + 12, maxHeight)
     }
 
+    /// Your open PRs, least recently updated first: the stale ones lead.
+    static let staleSearchURL = URL(string: "https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3A%40me+sort%3Aupdated-asc")
+
     /// A new Claude Code session that fixes the PR's failing checks.
     static func fixChecksSessionURL(for pr: DeskFile.PullRequest) -> URL? {
         gitHubPullRequestURL(pr.url).flatMap {
-            claudeSessionURL(prompt: "Fix the failing checks on \($0) and push the fix to its branch.")
+            claudeSessionURL(prompt: "Fix the failing checks on \($0) and push the fix to its branch. "
+                + "If no check is failing, list the checks still running and stop.")
         }
     }
 
-    /// A new Claude Code session running `/resolve-conflicts` on the PR.
+    /// A new Claude Code session that resolves the PR's conflicts on its own branch.
+    /// `/resolve-conflicts` ignores a PR argument and merges into whatever branch
+    /// the session's folder has checked out, so the prompt names the steps.
     static func resolveConflictSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        gitHubPullRequestURL(pr.url).flatMap { claudeSessionURL(prompt: "/resolve-conflicts \($0)") }
+        gitHubPullRequestURL(pr.url).flatMap {
+            claudeSessionURL(prompt: "Resolve the merge conflicts on \($0): check out its head branch in its own "
+                + "worktree, merge its base branch into it, resolve the conflicts, run the tests and push.")
+        }
     }
 
     /// Whether anything handles `claude://` links, so the session buttons can open.
@@ -480,19 +504,28 @@ struct DeskPanelView: View {
         parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    /// Shares of the bar: merged PRs, then open PRs that wait on you, out of merged plus open.
-    static func pullRequestBarFractions(_ prs: DeskFile.PullRequestCounts) -> (merged: CGFloat, needsYou: CGFloat) {
+    /// The bar's filled share: merged PRs out of merged plus open.
+    static func mergedFraction(_ prs: DeskFile.PullRequestCounts) -> CGFloat {
         let total = max(0, prs.merged) + max(0, prs.open)
-        guard total > 0 else { return (0, 0) }
-        let needsYou = min(max(0, prs.needsYou), max(0, prs.open))
-        return (CGFloat(max(0, prs.merged)) / CGFloat(total), CGFloat(needsYou) / CGFloat(total))
+        guard total > 0 else { return 0 }
+        return CGFloat(max(0, prs.merged)) / CGFloat(total)
     }
 }
 
 struct DeskItem: Identifiable, Equatable {
     enum Kind: Equatable { case question, pullRequest, review }
 
-    enum Verb: Equatable { case answer, merge, fix, review, open, addressFeedback, openOnGitHub }
+    enum Verb: Equatable {
+        case answer, merge, fix, review, open, addressFeedback, openOnGitHub
+
+        /// Starts a new Claude Code session, so it needs a `claude://` handler.
+        var startsSession: Bool {
+            switch self {
+            case .merge, .fix, .review, .addressFeedback: true
+            case .answer, .open, .openOnGitHub: false
+            }
+        }
+    }
 
     enum PullRequestAction: Equatable {
         case merge, fixChecks, resolveConflict, addressReview, requestReview, other
@@ -536,6 +569,14 @@ struct DeskItem: Identifiable, Equatable {
     var primary: Action?
     var more: [Action]
     var openURL: URL?
+
+    func visiblePrimary(canStartSessions: Bool) -> Action? {
+        primary.flatMap { canStartSessions || !$0.verb.startsSession ? $0 : nil }
+    }
+
+    func menuActions(canStartSessions: Bool) -> [Action] {
+        more.filter { canStartSessions || !$0.verb.startsSession }
+    }
 }
 
 private struct DeskItemRow: View {
@@ -600,18 +641,9 @@ private struct DeskItemRow: View {
         }
     }
 
-    /// Session-starting verbs need a `claude://` handler; answering and opening a PR do not.
-    private var visiblePrimary: DeskItem.Action? {
-        guard let primary = item.primary else { return nil }
-        switch primary.verb {
-        case .merge, .fix, .review, .addressFeedback: return canStartSessions ? primary : nil
-        case .answer, .open, .openOnGitHub: return primary
-        }
-    }
+    private var visiblePrimary: DeskItem.Action? { item.visiblePrimary(canStartSessions: canStartSessions) }
 
-    private var menuActions: [DeskItem.Action] {
-        item.more.filter { $0.verb != .addressFeedback || canStartSessions }
-    }
+    private var menuActions: [DeskItem.Action] { item.menuActions(canStartSessions: canStartSessions) }
 
     /// Kept in the layout while hidden so the row never shifts when the pointer enters it.
     @ViewBuilder

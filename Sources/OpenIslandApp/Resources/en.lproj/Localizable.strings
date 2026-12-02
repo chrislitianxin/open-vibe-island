@@ -281,7 +281,7 @@
 "desk.menu.openGitHub" = "Open on GitHub";
 "desk.menu.more" = "More actions";
 "desk.reason.merge" = "approved, checks pass";
-"desk.reason.fixChecks" = "checks failing";
+"desk.reason.fixChecks" = "checks not passing";
 "desk.reason.conflict" = "merge conflict";
 "desk.reason.address" = "changes requested";
 "desk.reason.requestReview" = "no reviewer yet";
@@ -289,8 +289,8 @@
 "desk.meta.waiting" = "waiting %@";
 "desk.caughtUp.title" = "Nothing needs you";
 "desk.caughtUp.body" = "%lld agents running · %lld of your PRs waiting on reviewers";
-"desk.projects.caption" = "merged this week / in flight";
-"desk.project.sessions" = "%lld sessions";
+"desk.projects.caption" = "merged / total this week";
+"desk.project.sessions" = "%lld active";
 "desk.footer.stale" = "%lld stale PRs →";
 "desk.footer.inReview" = "%lld waiting on reviewers";
 "desk.footer.moreReviews" = "%lld more reviews owed";

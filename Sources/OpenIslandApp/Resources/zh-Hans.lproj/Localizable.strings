@@ -281,7 +281,7 @@
 "desk.menu.openGitHub" = "在 GitHub 打开";
 "desk.menu.more" = "更多操作";
 "desk.reason.merge" = "已批准，检查通过";
-"desk.reason.fixChecks" = "检查失败";
+"desk.reason.fixChecks" = "检查未通过";
 "desk.reason.conflict" = "合并冲突";
 "desk.reason.address" = "需要修改";
 "desk.reason.requestReview" = "还没有审查者";
@@ -289,8 +289,8 @@
 "desk.meta.waiting" = "等待 %@";
 "desk.caughtUp.title" = "暂无待处理事项";
 "desk.caughtUp.body" = "%lld 个代理运行中 · %lld 个 PR 等待审查";
-"desk.projects.caption" = "本周已合并 / 进行中";
-"desk.project.sessions" = "%lld 个会话";
+"desk.projects.caption" = "本周已合并 / 总数";
+"desk.project.sessions" = "%lld 个活跃";
 "desk.footer.stale" = "%lld 个停滞 PR →";
 "desk.footer.inReview" = "%lld 个等待审查";
 "desk.footer.moreReviews" = "还有 %lld 个待审查";
