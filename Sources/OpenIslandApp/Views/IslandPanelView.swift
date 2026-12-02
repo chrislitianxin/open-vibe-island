@@ -62,17 +62,18 @@ extension AgentSession {
         let presence = islandPresence(at: date)
         // v8 list rows are full-width scan rows, not rounded cards.
         // Base: vertical padding (22) + headline (~17) + divider rounding.
-        var height: CGFloat = 40
+        let line = IslandTextScale.lineGrowth
+        var height: CGFloat = 40 + line
         guard presence != .inactive else { return height }
-        if spotlightPromptLineText != nil { height += 17 }
-        if spotlightActivityLineText != nil { height += 20 }
+        if spotlightPromptLineText != nil { height += 17 + line }
+        if spotlightActivityLineText != nil { height += 20 + line }
         if let subagents = claudeMetadata?.activeSubagents, !subagents.isEmpty {
-            height += 18
-            height += CGFloat(subagents.count) * 18  // each subagent row (spacing 4 + text 14)
+            height += 18 + line
+            height += CGFloat(subagents.count) * (18 + line)  // each subagent row (spacing 4 + text 14)
         }
         if let tasks = claudeMetadata?.activeTasks, !tasks.isEmpty {
-            height += 17
-            height += CGFloat(tasks.count) * 16  // each task row (spacing 3 + text 13)
+            height += 17 + line
+            height += CGFloat(tasks.count) * (16 + line)  // each task row (spacing 3 + text 13)
         }
         return height
     }
@@ -180,6 +181,7 @@ struct IslandPanelView: View {
                 Color.clear
 
                 notchContent(availableSize: geometry.size)
+                    .id(model.islandTextSizePreset)
                     .frame(maxWidth: .infinity, alignment: .top)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -438,7 +440,7 @@ struct IslandPanelView: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemName)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: Self.headerControlButtonSize, height: Self.headerControlButtonSize)
                 .background(.white.opacity(0.08), in: Circle())
@@ -476,7 +478,7 @@ struct IslandPanelView: View {
             model.islandPanelTab = tab
         } label: {
             Text(title)
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(.white.opacity(isSelected ? 0.9 : 0.45))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
@@ -551,16 +553,16 @@ struct IslandPanelView: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
                 Text(model.lang.t("island.hint.installHooks"))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(.white.opacity(0.85))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.system(size: 10 + IslandTextScale.offset, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.4))
             }
             .padding(.horizontal, 12)
@@ -585,10 +587,10 @@ struct IslandPanelView: View {
                 .tint(.white.opacity(0.7))
                 .scaleEffect(0.8)
             Text(model.lang.t("island.checkingTerminals"))
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(.white.opacity(0.58))
             Text(model.lang.t("island.terminalOwnership"))
-                .font(.system(size: 12))
+                .font(.system(size: 12 + IslandTextScale.offset))
                 .foregroundStyle(.white.opacity(0.28))
             Spacer()
         }
@@ -599,12 +601,12 @@ struct IslandPanelView: View {
         VStack(spacing: 12) {
             Spacer()
             Text(model.lang.t("island.noTerminals"))
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 14 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(.white.opacity(0.4))
             Text(model.recentSessions.isEmpty
                 ? model.lang.t("island.startAgent")
                 : model.lang.t("island.recentSessions"))
-                .font(.system(size: 12))
+                .font(.system(size: 12 + IslandTextScale.offset))
                 .foregroundStyle(.white.opacity(0.25))
             Spacer()
         }
@@ -707,7 +709,7 @@ struct IslandPanelView: View {
                         model.expandNotificationToSessionList(clearExpansion: isCompletion)
                     } label: {
                         Text(model.lang.t("island.showAll", model.allSessions.count))
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(.white.opacity(0.36))
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.horizontal, sessionListSideInset)
@@ -807,7 +809,7 @@ struct IslandPanelView: View {
 
         return HStack(spacing: 8) {
             Text(lang.t("island.sessionList.title").uppercased())
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(V6Palette.paper.opacity(0.55))
 
@@ -891,7 +893,7 @@ struct IslandPanelView: View {
             }
 
             Text(sessionOverviewMetricTitle(item, compact: compact))
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                 .foregroundStyle(item.tint == nil ? V6Palette.paper.opacity(0.34) : V6Palette.paper.opacity(0.48))
         }
     }
@@ -918,7 +920,7 @@ struct IslandPanelView: View {
         return HStack(spacing: 8) {
             if section.isFolded {
                 Image(systemName: model.expandedIslandSectionIDs.contains(section.id) ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(size: 8 + IslandTextScale.offset, weight: .bold))
                     .foregroundStyle(V6Palette.paper.opacity(0.45))
                     .frame(width: 7)
             } else {
@@ -927,30 +929,30 @@ struct IslandPanelView: View {
                     .frame(width: 7, height: 7)
             }
             Text(sessionSectionTitle(for: section).uppercased())
-                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .foregroundStyle(sectionLabelColor(for: section))
                 .lineLimit(1)
             if !isSidebarSection {
                 Text("\(section.sessions.count)")
-                    .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                     .foregroundStyle(V6Palette.paper.opacity(0.4))
             }
             Spacer(minLength: 0)
             if isSidebarSection {
                 if waiting > 0 {
                     Text(lang.t("island.section.waitingCount", waiting))
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer.opacity(section.isFolded ? 0.6 : 1))
                 }
                 if running > 0 {
                     Text(lang.t("island.section.runningCount", running))
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(V6Palette.paper.opacity(0.4))
                 }
                 if waiting == 0, running == 0 {
                     Text("\(section.sessions.count)")
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                         .foregroundStyle(V6Palette.paper.opacity(0.4))
                 }
             }
@@ -1222,24 +1224,24 @@ struct IslandPanelView: View {
 
         return HStack(spacing: 6) {
             Text(layout.usesShortTitle ? provider.shortTitle : provider.title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 11 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.74))
 
             ForEach(windows) { window in
                 HStack(spacing: 4) {
                     Text(window.label)
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.42))
 
                     Text("\(window.roundedUsedPercentage)%")
-                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                        .font(.system(size: 11.5 + IslandTextScale.offset, weight: .bold, design: .monospaced))
                         .foregroundStyle(usageColor(for: window.usedPercentage))
 
                     if layout.showsRemaining,
                        let resetsAt = window.resetsAt,
                        let remaining = remainingDurationString(until: resetsAt) {
                         Text("· \(remaining)")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .font(.system(size: 10 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                             .foregroundStyle(.white.opacity(0.34))
                     }
                 }
@@ -1269,7 +1271,7 @@ struct IslandPanelView: View {
 
     private func headerPill(_ title: String, tint: Color) -> some View {
         Text(title)
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 10 + IslandTextScale.offset, weight: .semibold))
             .foregroundStyle(tint)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -1431,7 +1433,7 @@ private struct IslandSessionRow: View {
 
             if isWaitingOnUser, let question = desktop?.waitingQuestion {
                 Text(question)
-                    .font(.system(size: 11.5, weight: .medium))
+                    .font(.system(size: 11.5 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1505,7 +1507,7 @@ private struct IslandSessionRow: View {
                 if !isWaitingOnUser, showsDetail,
                    let promptLine = summaryPromptLineText {
                     Text(promptLine)
-                        .font(.system(size: 11.2, weight: .medium))
+                        .font(.system(size: 11.2 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(summaryPromptColor(for: presence))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -1526,7 +1528,7 @@ private struct IslandSessionRow: View {
                 }
                 if isWaitingOnUser, let waitingSince {
                     Text(AppModel.compactAge(since: waitingSince))
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                         .foregroundStyle(
                             Date.now.timeIntervalSince(waitingSince) >= 48 * 3600
                                 ? IslandDesignPalette.Status.waitingForApproval
@@ -1535,7 +1537,7 @@ private struct IslandSessionRow: View {
                         .frame(minWidth: 30, alignment: .trailing)
                 } else {
                     Text(session.spotlightAgeBadge)
-                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                         .foregroundStyle(summaryAgeColor(for: presence))
                         .frame(minWidth: 30, alignment: .trailing)
                 }
@@ -1558,7 +1560,7 @@ private struct IslandSessionRow: View {
            !shouldShowEmbeddedDetailBody,
            let activityLine = session.spotlightActivityLineText ?? expandedActivityLineText {
             Text(activityLine)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(activityColor(for: presence).opacity(0.94))
                 .lineLimit(2)
                 .padding(.leading, detailLeadingInset)
@@ -1571,9 +1573,9 @@ private struct IslandSessionRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Image(systemName: "arrow.triangle.branch")
-                        .font(.system(size: 9, weight: .medium))
+                        .font(.system(size: 9 + IslandTextScale.offset, weight: .medium))
                     Text(lang.t("subagents.title", subagents.count))
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                 }
                 .foregroundStyle(.cyan.opacity(0.8))
 
@@ -1585,24 +1587,24 @@ private struct IslandSessionRow: View {
                                 : IslandDesignPalette.Status.running)
                             .frame(width: 6, height: 6)
                         Text(sub.agentType ?? sub.agentID)
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(.white.opacity(0.8))
                             .lineLimit(1)
                         if let desc = sub.taskDescription {
                             Text("(\(desc))")
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 10.5 + IslandTextScale.offset))
                                 .foregroundStyle(.white.opacity(0.5))
                                 .lineLimit(1)
                         }
                         Spacer(minLength: 0)
                         if sub.summary != nil {
                             Text(lang.t("subagents.completed"))
-                                .font(.system(size: 10, weight: .medium))
+                                .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.4))
                         } else if let started = sub.startedAt {
                             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                                 Text(subagentElapsed(since: started, at: timeline.date))
-                                    .font(.system(size: 10, weight: .medium))
+                                    .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.4))
                             }
                         }
@@ -1618,13 +1620,13 @@ private struct IslandSessionRow: View {
            !tasks.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 Text(taskSummary(tasks))
-                    .font(.system(size: 10.5, weight: .medium))
+                    .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(.white.opacity(0.45))
                 ForEach(tasks) { task in
                     HStack(spacing: 5) {
                         taskStatusIcon(task.status)
                         Text(task.title)
-                            .font(.system(size: 10.5, weight: .medium))
+                            .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(task.status == .completed
                                 ? .white.opacity(0.4)
                                 : .white.opacity(0.7))
@@ -1645,7 +1647,7 @@ private struct IslandSessionRow: View {
 
     private func sideBadge(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 10.5, weight: .medium))
+            .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
             .foregroundStyle(.white.opacity(presentation == .notification ? 0.5 : 0.62))
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: false)
@@ -1760,7 +1762,7 @@ private struct IslandSessionRow: View {
     }
 
     private var summaryTitleFont: Font {
-        .system(size: presentation == .notification ? 13.2 : (isActionable ? 13.8 : 13.2), weight: .semibold)
+        .system(size: (presentation == .notification ? 13.2 : (isActionable ? 13.8 : 13.2)) + IslandTextScale.offset, weight: .semibold)
     }
 
     private func summaryPromptColor(for presence: IslandSessionPresence) -> Color {
@@ -1845,7 +1847,7 @@ private struct IslandSessionRow: View {
         VStack(alignment: .leading, spacing: 0) {
             if let runningDetailText {
                 Text(runningDetailText)
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1875,20 +1877,20 @@ private struct IslandSessionRow: View {
                     .fill(IslandDesignPalette.Status.approvalAccent)
                     .frame(width: 6, height: 6)
                 Text(lang.t("approval.permissionRequest"))
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(.white.opacity(0.5))
             }
 
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(Image(systemName: "exclamationmark.triangle"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11 + IslandTextScale.offset, weight: .semibold))
                     .foregroundStyle(IslandDesignPalette.Status.approvalAccent)
                 Text(approvalToolTitle)
-                    .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .bold, design: .monospaced))
                     .foregroundStyle(IslandDesignPalette.Status.approvalAccent)
                 if let target = approvalTargetText {
                     Text(target)
-                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.9))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -1897,7 +1899,7 @@ private struct IslandSessionRow: View {
 
             if let preview = approvalPreviewText {
                 Text(preview)
-                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 11.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.74))
                     .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1945,7 +1947,7 @@ private struct IslandSessionRow: View {
                     onApprove?(.allowWithUpdates([update]))
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(.white.opacity(0.42))
                 .frame(maxWidth: .infinity)
             }
@@ -2035,7 +2037,7 @@ private struct IslandSessionRow: View {
     private var completionEmptyState: some View {
         HStack {
             Text(lang.t("completion.done"))
-                .font(.system(size: 11.5, weight: .bold))
+                .font(.system(size: 11.5 + IslandTextScale.offset, weight: .bold))
                 .foregroundStyle(IslandDesignPalette.Status.completed.opacity(completionDoneOpacity))
 
             Spacer(minLength: 0)
@@ -2058,7 +2060,7 @@ private struct IslandSessionRow: View {
                 submitReply()
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 24))
+                    .font(.system(size: 24 + IslandTextScale.offset))
                     .foregroundColor(replyText.trimmingCharacters(in: .whitespaces).isEmpty
                         ? .white.opacity(0.2) : .white.opacity(0.9))
             }
@@ -2141,7 +2143,7 @@ private struct IslandSessionRow: View {
         switch status {
         case .completed:
             Image(systemName: "checkmark.square.fill")
-                .font(.system(size: 9))
+                .font(.system(size: 9 + IslandTextScale.offset))
                 .foregroundStyle(.white.opacity(0.35))
         case .inProgress:
             Circle()
@@ -2189,9 +2191,9 @@ private struct IslandSessionRow: View {
                 .padding(.top, 2)
         case .glyph:
             Image(systemName: statusGlyphName)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
                 .foregroundStyle(tint)
-                .frame(width: 14, height: 20)
+                .frame(width: 14 + 2 * IslandTextScale.offset, height: 20 + IslandTextScale.offset)
                 .padding(.top, 1)
         case .tint:
             Circle()
@@ -2281,7 +2283,7 @@ private struct IslandSessionRow: View {
             }
         } label: {
             Image(systemName: "chevron.down")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 10 + IslandTextScale.offset, weight: .bold))
                 .foregroundStyle(isOpen || isHighlighted ? .white.opacity(0.68) : .white.opacity(0.42))
                 .frame(width: 28, height: 28)
                 .background(
@@ -2311,10 +2313,10 @@ private struct IslandSessionRow: View {
         HStack(spacing: 3) {
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 7.5, weight: .semibold))
+                    .font(.system(size: 7.5 + IslandTextScale.offset, weight: .semibold))
             }
             Text(title)
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 9 + IslandTextScale.offset, weight: .semibold))
         }
         .foregroundStyle(badgeTextColor(for: presence))
         .padding(.horizontal, 7)
@@ -2364,15 +2366,15 @@ private struct StructuredQuestionPromptView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 Image(systemName: "bubble.left.fill")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11 + IslandTextScale.offset, weight: .semibold))
                 Text(lang.t("question.agentAsks", agentName))
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold))
             }
             .foregroundStyle(IslandDesignPalette.Status.questionAccent)
 
             if showsPromptTitle {
                 Text(promptTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 13 + IslandTextScale.offset, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.9))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -2418,12 +2420,12 @@ private struct StructuredQuestionPromptView: View {
         VStack(alignment: .leading, spacing: 6) {
             if structuredQuestions.count > 1 {
                 Text(question.header)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 10 + IslandTextScale.offset, weight: .bold))
                     .foregroundStyle(.white.opacity(0.5))
             }
 
             Text(question.question)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 13 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(.white.opacity(0.92))
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -2457,7 +2459,7 @@ private struct StructuredQuestionPromptView: View {
             } label: {
                 HStack(spacing: 10) {
                     Text(keycapTitle(optionIndex: optionIndex, question: question))
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                         .foregroundStyle(isSelected ? .black.opacity(0.82) : IslandDesignPalette.Status.questionAccent.opacity(0.85))
                         .frame(minWidth: 26, minHeight: 20)
                         .padding(.horizontal, 2)
@@ -2468,12 +2470,12 @@ private struct StructuredQuestionPromptView: View {
 
                     VStack(alignment: .leading, spacing: 1) {
                         Text(option.label)
-                            .font(.system(size: 12.2, weight: .medium))
+                            .font(.system(size: 12.2 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(.white.opacity(isSelected ? 1 : 0.78))
 
                         if !option.description.isEmpty {
                             Text(option.description)
-                                .font(.system(size: 10.5))
+                                .font(.system(size: 10.5 + IslandTextScale.offset))
                                 .foregroundStyle(.white.opacity(isHovered || isSelected ? 0.48 : 0.38))
                                 .lineLimit(1)
                         }
@@ -2483,7 +2485,7 @@ private struct StructuredQuestionPromptView: View {
 
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.system(size: 11 + IslandTextScale.offset, weight: .bold))
                             .foregroundStyle(IslandDesignPalette.Status.completed)
                     }
                 }
@@ -2799,13 +2801,13 @@ private struct ReplyTextField: NSViewRepresentable {
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = .systemFont(ofSize: 13)
+        field.font = .systemFont(ofSize: 13 + IslandTextScale.offset)
         field.textColor = .white
         field.placeholderAttributedString = NSAttributedString(
             string: placeholder,
             attributes: [
                 .foregroundColor: NSColor.white.withAlphaComponent(0.35),
-                .font: NSFont.systemFont(ofSize: 13),
+                .font: NSFont.systemFont(ofSize: 13 + IslandTextScale.offset),
             ]
         )
         field.delegate = context.coordinator
@@ -2865,7 +2867,7 @@ private struct IslandCompactButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 10, weight: .semibold))
+            .font(.system(size: 10 + IslandTextScale.offset, weight: .semibold))
             .foregroundStyle(tint == .secondary ? .white.opacity(0.7) : tint)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
@@ -2886,7 +2888,7 @@ private struct ShortcutButtonLabel: View {
             Text(title)
             if let shortcut {
                 Text(shortcut)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
                     .opacity(0.5)
             }
         }
@@ -2919,7 +2921,7 @@ private struct IslandActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 11.8, weight: .semibold))
+            .font(.system(size: 11.8 + IslandTextScale.offset, weight: .semibold))
             .foregroundStyle(foregroundColor)
             .lineLimit(1)
             .frame(maxWidth: expands ? .infinity : nil)
@@ -2985,10 +2987,12 @@ private struct IslandActionButtonStyle: ButtonStyle {
 // MARK: - MarkdownUI Theme
 
 extension MarkdownUI.Theme {
-    @MainActor static let completionCard = Theme()
+    /// Built on each read so the text size setting reaches the body text, which
+    /// `.text {}` and `.code {}` fix when the theme is built.
+    @MainActor static var completionCard: Theme { Theme()
         .text {
             ForegroundColor(.white.opacity(0.88))
-            FontSize(13.5)
+            FontSize(13.5 + IslandTextScale.offset)
             FontWeight(.medium)
         }
         .link {
@@ -2999,7 +3003,7 @@ extension MarkdownUI.Theme {
         }
         .code {
             FontFamilyVariant(.monospaced)
-            FontSize(12.5)
+            FontSize(12.5 + IslandTextScale.offset)
             ForegroundColor(.white.opacity(0.88))
             BackgroundColor(.white.opacity(0.08))
         }
@@ -3007,7 +3011,7 @@ extension MarkdownUI.Theme {
             configuration.label
                 .markdownTextStyle {
                     FontFamilyVariant(.monospaced)
-                    FontSize(12.5)
+                    FontSize(12.5 + IslandTextScale.offset)
                     ForegroundColor(.white.opacity(0.88))
                 }
                 .padding(10)
@@ -3017,7 +3021,7 @@ extension MarkdownUI.Theme {
         .heading1 { configuration in
             configuration.label
                 .markdownTextStyle {
-                    FontSize(16)
+                    FontSize(16 + IslandTextScale.offset)
                     FontWeight(.bold)
                     ForegroundColor(.white.opacity(0.88))
                 }
@@ -3026,7 +3030,7 @@ extension MarkdownUI.Theme {
         .heading2 { configuration in
             configuration.label
                 .markdownTextStyle {
-                    FontSize(15)
+                    FontSize(15 + IslandTextScale.offset)
                     FontWeight(.bold)
                     ForegroundColor(.white.opacity(0.88))
                 }
@@ -3035,7 +3039,7 @@ extension MarkdownUI.Theme {
         .heading3 { configuration in
             configuration.label
                 .markdownTextStyle {
-                    FontSize(14)
+                    FontSize(14 + IslandTextScale.offset)
                     FontWeight(.semibold)
                     ForegroundColor(.white.opacity(0.88))
                 }
@@ -3045,7 +3049,7 @@ extension MarkdownUI.Theme {
             configuration.label
                 .markdownTextStyle {
                     ForegroundColor(.white.opacity(0.6))
-                    FontSize(13.5)
+                    FontSize(13.5 + IslandTextScale.offset)
                 }
                 .padding(.leading, 12)
                 .overlay(alignment: .leading) {
@@ -3079,6 +3083,7 @@ extension MarkdownUI.Theme {
                 .padding(.horizontal, 12)
                 .relativeLineSpacing(.em(0.25))
         }
+    }
 }
 
 private struct DismissButton: View {
@@ -3088,7 +3093,7 @@ private struct DismissButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 12))
+                .font(.system(size: 12 + IslandTextScale.offset))
                 .foregroundStyle(.white.opacity(isHovered ? 0.8 : 0.4))
         }
         .buttonStyle(.plain)

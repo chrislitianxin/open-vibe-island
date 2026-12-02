@@ -50,6 +50,16 @@
 /* Settings - Personalization (v6) */
 "settings.tab.appearance" = "個人化";
 "settings.appearance.preview" = "預覽";
+"settings.appearance.size.title" = "展開的靈動島";
+"settings.appearance.size.note" = "靈動島展開時的寬度和文字大小，適用於所有顯示器。";
+"settings.appearance.size.width" = "寬度";
+"settings.appearance.size.width.regular" = "標準";
+"settings.appearance.size.width.wide" = "較寬";
+"settings.appearance.size.width.double" = "雙倍";
+"settings.appearance.size.text" = "文字大小";
+"settings.appearance.size.text.standard" = "預設";
+"settings.appearance.size.text.large" = "大";
+"settings.appearance.size.text.larger" = "更大";
 "settings.appearance.preview.external" = "外接螢幕";
 "settings.appearance.preview.macbook" = "MacBook";
 "settings.appearance.state.idle" = "閒置";

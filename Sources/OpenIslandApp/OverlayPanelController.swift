@@ -411,9 +411,9 @@ final class OverlayPanelController {
 
     func openedPanelWidth(for screen: NSScreen?) -> CGFloat {
         guard let screen else { return Self.preferredTopBarOpenedPanelWidth }
-        let preferredWidth = screen.safeAreaInsets.top > 0
+        let preferredWidth = (screen.safeAreaInsets.top > 0
             ? Self.preferredNotchOpenedPanelWidth
-            : Self.preferredTopBarOpenedPanelWidth
+            : Self.preferredTopBarOpenedPanelWidth) + (model?.islandWidthPreset.extraWidth ?? 0)
         return max(360, min(preferredWidth, screen.visibleFrame.width - 32))
     }
 
@@ -562,7 +562,7 @@ final class OverlayPanelController {
         guard !model.hasAnyInstalledAgent else { return 0 }
         let hint = model.measuredHooksHintHeight > 0
             ? model.measuredHooksHintHeight
-            : Self.hooksHintEstimatedHeight
+            : Self.hooksHintEstimatedHeight + IslandTextScale.lineGrowth
         return hint + Self.openedContentStackSpacing
     }
 
@@ -609,20 +609,20 @@ final class OverlayPanelController {
         let spacingHeight = CGFloat(max(0, rowHeights.count - 1)) * Self.openedRowSpacing
         let sectionHeadersHeight = model.islandSessionGroup == .none
             ? 0
-            : CGFloat(model.islandSessionSections.count) * Self.sectionHeaderHeight
+            : CGFloat(model.islandSessionSections.count) * (Self.sectionHeaderHeight + IslandTextScale.lineGrowth)
         // A waiting row's question line replaces its prompt and activity
         // lines, which `estimatedIslandRowHeight` already counts.
         let listHeight = rowsHeight + spacingHeight + sectionHeadersHeight
         // Cap to match AutoHeightScrollView's maxHeight in IslandPanelView.
         let cappedListHeight = min(listHeight, Self.maxSessionListHeight)
-        return cappedListHeight + Self.openedContentVerticalInsets
+        return cappedListHeight + Self.openedContentVerticalInsets + IslandTextScale.lineGrowth
     }
 
     /// Additional height for the actionable session's inline action area.
     private func actionableBodyHeight(for session: AgentSession, model: AppModel) -> CGFloat {
         switch session.phase {
         case .waitingForApproval:
-            return 118
+            return 118 + 4 * IslandTextScale.lineGrowth
         case .waitingForAnswer:
             return questionCardHeight(for: session.questionPrompt) - 44
         case .completed:
@@ -634,7 +634,7 @@ final class OverlayPanelController {
 
     /// Height of the inline completion expansion area (not the old full-card height).
     private func completionBodyHeight(for session: AgentSession, model: AppModel) -> CGFloat {
-        let headerHeight: CGFloat = 44
+        let headerHeight: CGFloat = 44 + IslandTextScale.lineGrowth
 
         let text = (session.completionAssistantMessageText ?? session.summary)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -643,8 +643,8 @@ final class OverlayPanelController {
             return headerHeight
         }
 
-        let availableWidth = Self.preferredNotificationPanelWidth - 96
-        let font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
+        let availableWidth = cardTextWidth
+        let font = NSFont.systemFont(ofSize: 13.5 + IslandTextScale.offset, weight: .medium)
         let textSize = (text as NSString).boundingRect(
             with: NSSize(width: availableWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
@@ -654,6 +654,12 @@ final class OverlayPanelController {
         // Reply input: divider (1) + input bar padding+content (~52)
         let replyInputHeight: CGFloat = TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled) ? 53 : 0
         return headerHeight + 1 + markdownHeight + replyInputHeight
+    }
+
+    /// Cards draw at the opened width. Chrome: openedContent padding (18*2) +
+    /// card padding (16*2) + text padding (14*2) = 96.
+    private var cardTextWidth: CGFloat {
+        openedPanelWidth(for: resolveTargetScreen()) - 96
     }
 
     /// Estimates the question card height based on prompt content (question count,
@@ -682,15 +688,16 @@ final class OverlayPanelController {
         // matches the question text), reduce chrome because the body carries it.
         let titleSuppressed = questions.count == 1
             && prompt.title == questions.first?.question
-        let chromeHeight: CGFloat = titleSuppressed ? 82 : 102
+        let line = IslandTextScale.lineGrowth
+        let chromeHeight: CGFloat = (titleSuppressed ? 82 : 102) + 2 * line
         var contentHeight: CGFloat = 0
 
         for question in questions {
             if questions.count > 1 {
-                contentHeight += 16 // header
+                contentHeight += 16 + line // header
             }
-            contentHeight += 20 // question text
-            contentHeight += CGFloat(question.options.count) * 38 // option rows
+            contentHeight += 20 + line // question text
+            contentHeight += CGFloat(question.options.count) * (38 + line) // option rows
         }
 
         // Inter-question spacing (only between questions, not after the last).
@@ -709,19 +716,18 @@ final class OverlayPanelController {
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Estimate text height using NSString measurement with the actual font.
-        // Available text width ≈ notificationPanelWidth - card horizontal chrome
-        // Card chrome: openedContent padding (18*2) + card padding (16*2) + text padding (14*2) = 96
-        let availableWidth = Self.preferredNotificationPanelWidth - 96
-        let font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
+        let availableWidth = cardTextWidth
+        let font = NSFont.systemFont(ofSize: 13.5 + IslandTextScale.offset, weight: .medium)
         let textSize = (text as NSString).boundingRect(
             with: NSSize(width: availableWidth, height: .greatestFiniteMagnitude),
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [.font: font]
         )
 
-        let estimatedHeight = Self.completionCardChromeHeight + ceil(textSize.height)
+        let chrome = Self.completionCardChromeHeight + 3 * IslandTextScale.lineGrowth
+        let estimatedHeight = chrome + ceil(textSize.height)
         // Use a smaller minimum to avoid blank space when content is short
-        let minHeight: CGFloat = Self.completionCardChromeHeight + 20
+        let minHeight: CGFloat = chrome + 20
         return min(Self.completionCardMaxHeight, max(minHeight, estimatedHeight))
     }
 

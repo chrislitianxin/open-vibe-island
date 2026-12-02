@@ -25,6 +25,8 @@ final class AppModel {
     private static let islandCenterLabelDefaultsKey = "appearance.island.v6.centerLabel"
     private static let showCodexUsageDefaultsKey = "app.showCodexUsage"
     private static let completionReplyEnabledDefaultsKey = "feature.completionReply.enabled"
+    private static let islandWidthPresetDefaultsKey = "appearance.island.openedWidth"
+    private static let islandTextSizePresetDefaultsKey = "appearance.island.textSize"
     private static let deskTabEnabledDefaultsKey = "feature.deskTab.enabled"
     private static let promptHotKeysEnabledDefaultsKey = "feature.promptHotKeys.enabled"
     private static let suppressFrontmostNotificationsDefaultsKey = "app.suppressFrontmostNotifications"
@@ -337,6 +339,21 @@ final class AppModel {
     /// The Desk tab never takes over a panel a notification opened.
     var showsIslandPanelTabSwitch: Bool {
         deskTabEnabled && !(notchOpenReason == .notification && islandSurface.sessionID != nil)
+    }
+    var islandWidthPreset: IslandWidthPreset = .regular {
+        didSet {
+            guard hasFinishedInit, islandWidthPreset != oldValue else { return }
+            UserDefaults.standard.set(islandWidthPreset.rawValue, forKey: Self.islandWidthPresetDefaultsKey)
+            refreshOverlayPlacementIfVisible()
+        }
+    }
+    var islandTextSizePreset: IslandTextSizePreset = .standard {
+        didSet {
+            IslandTextScale.offset = islandTextSizePreset.pointOffset
+            guard hasFinishedInit, islandTextSizePreset != oldValue else { return }
+            UserDefaults.standard.set(islandTextSizePreset.rawValue, forKey: Self.islandTextSizePresetDefaultsKey)
+            refreshOverlayPlacementIfVisible()
+        }
     }
     var promptHotKeysEnabled: Bool = true {
         didSet {
@@ -714,6 +731,13 @@ final class AppModel {
             )
         }
         completionReplyEnabled = UserDefaults.standard.bool(forKey: Self.completionReplyEnabledDefaultsKey)
+        islandWidthPreset = IslandWidthPreset(
+            rawValue: UserDefaults.standard.string(forKey: Self.islandWidthPresetDefaultsKey) ?? ""
+        ) ?? .regular
+        islandTextSizePreset = IslandTextSizePreset(
+            rawValue: UserDefaults.standard.string(forKey: Self.islandTextSizePresetDefaultsKey) ?? ""
+        ) ?? .standard
+        IslandTextScale.offset = islandTextSizePreset.pointOffset
         deskTabEnabled = UserDefaults.standard.bool(forKey: Self.deskTabEnabledDefaultsKey)
         promptHotKeysEnabled = UserDefaults.standard.bool(forKey: Self.promptHotKeysEnabledDefaultsKey)
         launchAtLoginEnabled = LaunchAtLoginService.shared.isEnabled

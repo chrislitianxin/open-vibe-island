@@ -37,7 +37,7 @@ struct DeskPanelView: View {
     private func header(now: Date) -> some View {
         HStack(spacing: 8) {
             Text(lang.t("island.panelTab.desk").uppercased())
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                 .tracking(1.4)
                 .foregroundStyle(V6Palette.paper.opacity(0.55))
 
@@ -49,12 +49,12 @@ struct DeskPanelView: View {
                         date: Calendar.current.isDate(builtAt, inSameDayAs: now) ? .omitted : .abbreviated,
                         time: .shortened
                     )))
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                     .foregroundStyle(V6Palette.paper.opacity(0.4))
                 }
                 if isStale {
                     Text(lang.t("desk.stale"))
-                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                         .foregroundStyle(IslandDesignPalette.Status.approvalAccent)
                 }
             }
@@ -102,7 +102,7 @@ struct DeskPanelView: View {
 
     private func notice(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 14, weight: .medium))
+            .font(.system(size: 14 + IslandTextScale.offset, weight: .medium))
             .foregroundStyle(.white.opacity(0.55))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, sideInset)
@@ -131,10 +131,10 @@ struct DeskPanelView: View {
     private func countTile(_ count: Int, _ label: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(count)")
-                .font(.system(size: 19, weight: .bold, design: .monospaced))
+                .font(.system(size: 19 + IslandTextScale.offset, weight: .bold, design: .monospaced))
                 .foregroundStyle(count > 0 ? tint : V6Palette.paper.opacity(0.35))
             Text(label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(V6Palette.paper.opacity(0.5))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -151,7 +151,7 @@ struct DeskPanelView: View {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
                     Text(error)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.system(size: 13 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(IslandDesignPalette.Status.waitingForApproval)
                         .lineLimit(2)
                 }
@@ -179,7 +179,7 @@ struct DeskPanelView: View {
                 DeskRow(url: Self.sessionURL(for: question), sideInset: sideInset, onOpen: onOpen) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(question.question)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
@@ -188,7 +188,7 @@ struct DeskPanelView: View {
                             question.project,
                             question.title,
                         ]))
-                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                         .foregroundStyle(V6Palette.paper.opacity(0.42))
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -200,7 +200,7 @@ struct DeskPanelView: View {
                     showsAllQuestions.toggle()
                 } label: {
                     Text(showsAllQuestions ? lang.t("desk.showFewer") : lang.t("desk.showAll", questions.count))
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(V6Palette.paper.opacity(0.45))
                         .padding(.horizontal, sideInset)
                         .padding(.vertical, 4)
@@ -219,7 +219,7 @@ struct DeskPanelView: View {
                     HStack(spacing: 8) {
                         badge(pr.action, tint: Self.actionTint(pr.action))
                         Text(pr.title)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(.white.opacity(0.82))
                             .lineLimit(1)
                             .truncationMode(.tail)
@@ -241,13 +241,13 @@ struct DeskPanelView: View {
                 DeskRow(url: URL(string: review.url), sideInset: sideInset, onOpen: onOpen) {
                     HStack(spacing: 8) {
                         Text(review.title)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
                             .foregroundStyle(.white.opacity(0.82))
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Spacer(minLength: 6)
                         Text(Self.joined([review.author, review.age.map { Self.compactAge(hours: $0 * 24) }]))
-                            .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                            .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                             .foregroundStyle(V6Palette.paper.opacity(0.4))
                             .lineLimit(1)
                         refLabel(review.ref)
@@ -257,7 +257,7 @@ struct DeskPanelView: View {
             }
             if desk.reviewsMore > 0 {
                 Text(lang.t("desk.reviews.more", desk.reviewsMore))
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(V6Palette.paper.opacity(0.36))
                     .padding(.horizontal, sideInset)
                     .padding(.vertical, 4)
@@ -283,7 +283,7 @@ struct DeskPanelView: View {
         let fractions = Self.pullRequestBarFractions(prs)
         return HStack(spacing: 10) {
             Text(name)
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(.white.opacity(0.82))
                 .lineLimit(1)
                 .frame(width: 160, alignment: .leading)
@@ -293,7 +293,7 @@ struct DeskPanelView: View {
                     ? Text(" · " + lang.t("desk.project.needsYou", prs.needsYou))
                         .foregroundColor(IslandDesignPalette.Status.waitingForAnswer)
                     : Text("")))
-                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                 .lineLimit(1)
             Spacer(minLength: 4)
             GeometryReader { geometry in
@@ -324,11 +324,11 @@ struct DeskPanelView: View {
     private func projectSessionRow(_ project: DeskFile.Project) -> some View {
                 HStack(spacing: 8) {
                     Text(project.name)
-                        .font(.system(size: 13.5, weight: .medium))
+                        .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(.white.opacity(0.82))
                         .lineLimit(1)
                     Text(lang.t("desk.project.archived", project.done, project.total))
-                        .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                         .foregroundStyle(V6Palette.paper.opacity(0.4))
                         .lineLimit(1)
                     Spacer(minLength: 6)
@@ -344,7 +344,7 @@ struct DeskPanelView: View {
         HStack(spacing: 3) {
             Circle().fill(count > 0 ? tint : V6Palette.paper.opacity(0.2)).frame(width: 5, height: 5)
             Text("\(count) \(label)")
-                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                 .foregroundStyle(V6Palette.paper.opacity(count > 0 ? 0.6 : 0.3))
         }
         .fixedSize()
@@ -354,11 +354,11 @@ struct DeskPanelView: View {
         HStack(spacing: 8) {
             Circle().fill(tint).frame(width: 7, height: 7)
             Text(title.uppercased())
-                .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
                 .tracking(0.4)
                 .foregroundStyle(V6Palette.paper.opacity(0.7))
             Text("\(count)")
-                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
                 .foregroundStyle(V6Palette.paper.opacity(0.4))
             Spacer(minLength: 0)
         }
@@ -369,7 +369,7 @@ struct DeskPanelView: View {
 
     private func badge(_ title: String, tint: Color) -> some View {
         Text(title)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
             .foregroundStyle(tint)
             .lineLimit(1)
             .fixedSize()
@@ -388,7 +388,7 @@ struct DeskPanelView: View {
 
     private func refLabel(_ ref: String) -> some View {
         Text(ref)
-            .font(.system(size: 12.5, weight: .medium, design: .monospaced))
+            .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
             .foregroundStyle(V6Palette.paper.opacity(0.45))
             .lineLimit(1)
             .fixedSize()
@@ -399,25 +399,26 @@ struct DeskPanelView: View {
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
     static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
-        let header: CGFloat = 40
+        let line = IslandTextScale.lineGrowth
+        let header: CGFloat = 40 + line
         let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }
             return header + noticeHeight + producerErrorHeight
         }
-        var body: CGFloat = 68
+        var body: CGFloat = 68 + 2 * line
         let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
-        if errorCount > 0 { body += 14 + CGFloat(errorCount) * 36 }
-        let sectionHeader: CGFloat = 35
+        if errorCount > 0 { body += 14 + CGFloat(errorCount) * (36 + 2 * line) }
+        let sectionHeader: CGFloat = 35 + line
         if !desk.questions.isEmpty {
             let rows = min(desk.questions.count, collapsedQuestionCount)
-            body += sectionHeader + CGFloat(rows) * 62 + (desk.questions.count > rows ? 25 : 0)
+            body += sectionHeader + CGFloat(rows) * (62 + 2 * line) + (desk.questions.count > rows ? 25 : 0)
         }
-        if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * 33 }
+        if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * (33 + line) }
         if !desk.reviews.isEmpty {
-            body += sectionHeader + CGFloat(desk.reviews.count) * 33 + (desk.reviewsMore > 0 ? 25 : 0)
+            body += sectionHeader + CGFloat(desk.reviews.count) * (33 + line) + (desk.reviewsMore > 0 ? 25 : 0)
         }
-        if !desk.projects.isEmpty { body += sectionHeader + CGFloat(desk.projects.count) * 31 }
+        if !desk.projects.isEmpty { body += sectionHeader + CGFloat(desk.projects.count) * (31 + line) }
         return header + min(body + 8, maxHeight)
     }
 
