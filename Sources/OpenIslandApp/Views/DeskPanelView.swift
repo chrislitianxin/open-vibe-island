@@ -346,7 +346,7 @@ struct DeskPanelView: View {
     static func needsYouItems(_ desk: DeskFile) -> [DeskItem] {
         var items: [DeskItem] = desk.questions.enumerated().map { index, question in
             let open = sessionURL(for: question)
-            let choices = question.sessionId == nil ? [] : (question.choices ?? []).filter { !$0.isEmpty }
+            let choices = question.sessionId == nil ? [] : replyChoices(question.choices)
             return DeskItem(
                 id: "q-\(index)-\(question.sessionId ?? question.transcriptId ?? "")",
                 kind: .question,
@@ -355,7 +355,7 @@ struct DeskPanelView: View {
                 primary: choices.isEmpty ? open.map { DeskItem.Action(verb: .answer, url: $0) } : nil,
                 more: choices.isEmpty ? [] : open.map { [DeskItem.Action(verb: .openSession, url: $0)] } ?? [],
                 openURL: open,
-                choices: Array(choices.prefix(3)),
+                choices: choices,
                 sessionId: question.sessionId
             )
         }
@@ -444,6 +444,17 @@ struct DeskPanelView: View {
 
     /// Your open PRs, least recently updated first: the stale ones lead.
     static let staleSearchURL = URL(string: "https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3A%40me+sort%3Aupdated-asc")
+
+    /// Reply labels as sent back to a session: no empties, at most three, and
+    /// without an AskUserQuestion "(Recommended)" tag, which marks the first
+    /// option for the reader and is not part of the answer.
+    static func replyChoices(_ labels: [String]?) -> [String] {
+        Array((labels ?? [])
+            .map { $0.replacingOccurrences(of: #"\s*\((?i:recommended)\)\s*$"#, with: "", options: .regularExpression) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .prefix(3))
+    }
 
     /// The one button for a PR with this `desk.py` action.
     static func pullRequestPrimary(_ action: DeskItem.PullRequestAction, url: String) -> DeskItem.Action? {

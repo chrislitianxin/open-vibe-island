@@ -269,6 +269,7 @@
 "desk.view.projects" = "项目";
 "timeline.title" = "本周 %lld 个项目";
 "timeline.summary" = "已合并 %lld · 进行中 %lld · %lld 个代理运行中";
+"timeline.summaryOneAgent" = "已合并 %lld · 进行中 %lld · %lld 个代理运行中";
 "timeline.legend.merged" = "已合并";
 "timeline.legend.open" = "开启至今";
 "timeline.legend.needsYou" = "需要你处理";
