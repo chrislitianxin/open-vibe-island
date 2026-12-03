@@ -246,6 +246,24 @@
 /* Desk tab */
 "island.panelTab.sessions" = "会话";
 "island.panelTab.desk" = "工作台";
+"island.panelTab.myPRs" = "我的 PR";
+"island.panelTab.reviews" = "审查";
+"desk.menu.openSession" = "打开会话";
+"myprs.open" = "%lld 个进行中";
+"myprs.summary" = "%lld 个需要你处理 · 本周合并 %lld 个";
+"myprs.stage.draft" = "草稿";
+"myprs.stage.waiting" = "等待审查";
+"myprs.stage.fix" = "修复";
+"myprs.stage.merge" = "合并";
+"myprs.stage.merged" = "已合并";
+"myprs.more" = "还有 %lld 个";
+"reviews.waiting" = "%lld 人在等你的审查";
+"reviews.longest" = "最长 %@";
+"reviews.median" = "中位数 %@";
+"reviews.group.ready" = "可以发布";
+"reviews.group.reviewing" = "正在审查";
+"reviews.group.notStarted" = "未开始";
+"reviews.running" = "运行中";
 "desk.updated" = "更新于 %@";
 "desk.stale" = "已过期";
 "desk.missing" = "还没有 desk.json。desk.py 下次运行时会生成。";

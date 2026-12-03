@@ -245,6 +245,24 @@
 /* Desk tab */
 "island.panelTab.sessions" = "工作階段";
 "island.panelTab.desk" = "工作台";
+"island.panelTab.myPRs" = "我的 PR";
+"island.panelTab.reviews" = "審查";
+"desk.menu.openSession" = "開啟工作階段";
+"myprs.open" = "%lld 個進行中";
+"myprs.summary" = "%lld 個需要你處理 · 本週合併 %lld 個";
+"myprs.stage.draft" = "草稿";
+"myprs.stage.waiting" = "等待審查";
+"myprs.stage.fix" = "修復";
+"myprs.stage.merge" = "合併";
+"myprs.stage.merged" = "已合併";
+"myprs.more" = "還有 %lld 個";
+"reviews.waiting" = "%lld 人在等你的審查";
+"reviews.longest" = "最長 %@";
+"reviews.median" = "中位數 %@";
+"reviews.group.ready" = "可以發布";
+"reviews.group.reviewing" = "正在審查";
+"reviews.group.notStarted" = "未開始";
+"reviews.running" = "執行中";
 "desk.updated" = "更新於 %@";
 "desk.stale" = "已過期";
 "desk.missing" = "還沒有 desk.json。desk.py 下次執行時會產生。";

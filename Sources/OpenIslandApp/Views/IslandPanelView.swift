@@ -457,13 +457,16 @@ struct IslandPanelView: View {
     }
 
     private var showsDeskTab: Bool {
-        showsPanelTabSwitch && model.islandPanelTab == .desk
+        showsPanelTabSwitch && model.islandPanelTab != .sessions
     }
 
     private var panelTabSwitch: some View {
-        HStack(spacing: 2) {
-            panelTabButton(.sessions, title: lang.t("island.panelTab.sessions"))
-            panelTabButton(.desk, title: lang.t("island.panelTab.desk"))
+        let badges = model.desk.desk.map(DeskTabBadges.init) ?? DeskTabBadges()
+        return HStack(spacing: 2) {
+            panelTabButton(.sessions, title: lang.t("island.panelTab.sessions"), badge: 0)
+            panelTabButton(.desk, title: lang.t("island.panelTab.desk"), badge: badges.desk)
+            panelTabButton(.myPRs, title: lang.t("island.panelTab.myPRs"), badge: badges.myPRs)
+            panelTabButton(.reviews, title: lang.t("island.panelTab.reviews"), badge: badges.reviews)
         }
         .padding(2)
         .background(.white.opacity(0.06), in: Capsule())
@@ -472,14 +475,16 @@ struct IslandPanelView: View {
         .padding(.top, 6)
     }
 
-    private func panelTabButton(_ tab: IslandPanelTab, title: String) -> some View {
+    private func panelTabButton(_ tab: IslandPanelTab, title: String, badge: Int) -> some View {
         let isSelected = model.islandPanelTab == tab
         return Button {
             model.islandPanelTab = tab
         } label: {
-            Text(title)
+            (Text(title).foregroundColor(.white.opacity(isSelected ? 0.9 : 0.45))
+                + (badge > 0
+                    ? Text(" \(badge)").foregroundColor(IslandDesignPalette.Status.waitingForAnswer)
+                    : Text("")))
                 .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold))
-                .foregroundStyle(.white.opacity(isSelected ? 0.9 : 0.45))
                 .padding(.horizontal, 10)
                 .padding(.vertical, 3)
                 .background(.white.opacity(isSelected ? 0.12 : 0), in: Capsule())
@@ -492,12 +497,31 @@ struct IslandPanelView: View {
         if showsDeskTab {
             VStack(spacing: 0) {
                 panelTabSwitch
-                DeskPanelView(
-                    store: model.desk,
-                    lang: lang,
-                    sideInset: sessionListSideInset,
-                    onOpen: { model.openDeskLink($0) }
-                )
+                switch model.islandPanelTab {
+                case .myPRs:
+                    MyPRsPanelView(
+                        store: model.desk,
+                        lang: lang,
+                        sideInset: sessionListSideInset,
+                        onOpen: { model.openDeskLink($0) }
+                    )
+                case .reviews:
+                    ReviewsPanelView(
+                        store: model.desk,
+                        lang: lang,
+                        sideInset: sessionListSideInset,
+                        onOpen: { model.openDeskLink($0) },
+                        onReply: { model.sendDeskReply($0, toDesktopSession: $1) }
+                    )
+                case .desk, .sessions:
+                    DeskPanelView(
+                        store: model.desk,
+                        lang: lang,
+                        sideInset: sessionListSideInset,
+                        onOpen: { model.openDeskLink($0) },
+                        onReply: { model.sendDeskReply($0, toDesktopSession: $1) }
+                    )
+                }
             }
         } else {
             VStack(spacing: 0) {

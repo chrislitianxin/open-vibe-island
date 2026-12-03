@@ -246,6 +246,24 @@
 /* Desk tab */
 "island.panelTab.sessions" = "Sessions";
 "island.panelTab.desk" = "Desk";
+"island.panelTab.myPRs" = "My PRs";
+"island.panelTab.reviews" = "Reviews";
+"desk.menu.openSession" = "Open session";
+"myprs.open" = "%lld open";
+"myprs.summary" = "%lld need you · %lld merged this week";
+"myprs.stage.draft" = "Draft";
+"myprs.stage.waiting" = "Waiting on reviewers";
+"myprs.stage.fix" = "Fix";
+"myprs.stage.merge" = "Merge";
+"myprs.stage.merged" = "Merged";
+"myprs.more" = "%lld more";
+"reviews.waiting" = "%lld people are waiting on your review";
+"reviews.longest" = "longest %@";
+"reviews.median" = "median %@";
+"reviews.group.ready" = "Ready to post";
+"reviews.group.reviewing" = "Reviewing now";
+"reviews.group.notStarted" = "Not started";
+"reviews.running" = "Running";
 "desk.updated" = "Updated %@";
 "desk.stale" = "stale";
 "desk.missing" = "No desk.json yet. desk.py writes it on its next run.";

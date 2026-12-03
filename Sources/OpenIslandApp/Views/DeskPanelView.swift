@@ -17,6 +17,8 @@ struct DeskPanelView: View {
     var lang: LanguageManager
     var sideInset: CGFloat
     var onOpen: (URL) -> Void
+    /// A reply and the Claude Desktop session it answers.
+    var onReply: (String, String) -> Void = { _, _ in }
 
     @State private var showsAllItems = false
 
@@ -142,6 +144,7 @@ struct DeskPanelView: View {
                 DeskItemRow(
                     item: item,
                     isNext: item.id == items.first?.id,
+                    onReply: onReply,
                     sideInset: sideInset,
                     lang: lang,
                     canStartSessions: Self.canStartClaudeSessions,
@@ -308,32 +311,24 @@ struct DeskPanelView: View {
     /// then PRs to merge, then PRs to fix, then PRs to open, then reviews.
     static func needsYouItems(_ desk: DeskFile) -> [DeskItem] {
         var items: [DeskItem] = desk.questions.enumerated().map { index, question in
-            DeskItem(
+            let open = sessionURL(for: question)
+            let choices = question.sessionId == nil ? [] : (question.choices ?? []).filter { !$0.isEmpty }
+            return DeskItem(
                 id: "q-\(index)-\(question.sessionId ?? question.transcriptId ?? "")",
                 kind: .question,
                 title: question.question,
                 meta: .question(project: question.project, session: question.title, hours: question.hours),
-                primary: sessionURL(for: question).map { DeskItem.Action(verb: .answer, url: $0) },
-                more: [],
-                openURL: sessionURL(for: question)
+                primary: choices.isEmpty ? open.map { DeskItem.Action(verb: .answer, url: $0) } : nil,
+                more: choices.isEmpty ? [] : open.map { [DeskItem.Action(verb: .openSession, url: $0)] } ?? [],
+                openURL: open,
+                choices: Array(choices.prefix(3)),
+                sessionId: question.sessionId
             )
         }
         let prItems = desk.prs.compactMap { pr -> (rank: Int, item: DeskItem)? in
             let action = DeskItem.PullRequestAction(rawAction: pr.action)
-            let primary: DeskItem.Action? = switch action {
-            case .merge: mergeSessionURL(for: pr).map { .init(verb: .merge, url: $0) }
-            case .fixChecks: fixChecksSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
-            case .resolveConflict: resolveConflictSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
-            case .addressReview: addressSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
-            case .requestReview, .other: URL(string: pr.url).map { .init(verb: .open, url: $0) }
-            }
-            var more: [DeskItem.Action] = []
-            if action != .addressReview, let address = addressSessionURL(for: pr) {
-                more.append(.init(verb: .addressFeedback, url: address))
-            }
-            if primary?.verb != .open, let url = URL(string: pr.url) {
-                more.append(.init(verb: .openOnGitHub, url: url))
-            }
+            let primary = pullRequestPrimary(action, url: pr.url)
+            let more = pullRequestMenu(action, url: pr.url, primary: primary)
             let item = DeskItem(
                 id: "pr-\(pr.url)",
                 kind: .pullRequest,
@@ -390,8 +385,10 @@ struct DeskPanelView: View {
         if items.isEmpty {
             body += 70 + 2 * line
         } else {
-            let rows = collapsed(items).count
-            body += 36 + line + CGFloat(rows) * (56 + 2 * line) + (items.count > rows ? 30 + line : 0)
+            let shown = collapsed(items)
+            let withChoices = shown.filter { !$0.choices.isEmpty }.count
+            body += 36 + line + CGFloat(shown.count) * (56 + 2 * line) + CGFloat(withChoices) * (30 + line)
+                + (items.count > shown.count ? 30 + line : 0)
         }
         if !desk.projects.isEmpty {
             let gridRows = (desk.projects.count + projectColumns - 1) / projectColumns
@@ -404,9 +401,35 @@ struct DeskPanelView: View {
     /// Your open PRs, least recently updated first: the stale ones lead.
     static let staleSearchURL = URL(string: "https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3A%40me+sort%3Aupdated-asc")
 
+    /// The one button for a PR with this `desk.py` action.
+    static func pullRequestPrimary(_ action: DeskItem.PullRequestAction, url: String) -> DeskItem.Action? {
+        switch action {
+        case .merge: mergeSessionURL(prURL: url).map { .init(verb: .merge, url: $0) }
+        case .fixChecks: fixChecksSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
+        case .resolveConflict: resolveConflictSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
+        case .addressReview: addressSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
+        case .requestReview, .other: URL(string: url).map { .init(verb: .open, url: $0) }
+        }
+    }
+
+    static func pullRequestMenu(_ action: DeskItem.PullRequestAction, url: String, primary: DeskItem.Action?) -> [DeskItem.Action] {
+        var more: [DeskItem.Action] = []
+        if action != .addressReview, let address = addressSessionURL(prURL: url) {
+            more.append(.init(verb: .addressFeedback, url: address))
+        }
+        if primary?.verb != .open, let link = URL(string: url) {
+            more.append(.init(verb: .openOnGitHub, url: link))
+        }
+        return more
+    }
+
     /// A new Claude Code session that fixes the PR's failing checks.
     static func fixChecksSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        gitHubPullRequestURL(pr.url).flatMap {
+        fixChecksSessionURL(prURL: pr.url)
+    }
+
+    static func fixChecksSessionURL(prURL: String) -> URL? {
+        gitHubPullRequestURL(prURL).flatMap {
             claudeSessionURL(prompt: "Fix the failing checks on \($0) and push the fix to its branch. "
                 + "If no check is failing, list the checks still running and stop.")
         }
@@ -416,7 +439,11 @@ struct DeskPanelView: View {
     /// `/resolve-conflicts` ignores a PR argument and merges into whatever branch
     /// the session's folder has checked out, so the prompt names the steps.
     static func resolveConflictSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        gitHubPullRequestURL(pr.url).flatMap {
+        resolveConflictSessionURL(prURL: pr.url)
+    }
+
+    static func resolveConflictSessionURL(prURL: String) -> URL? {
+        gitHubPullRequestURL(prURL).flatMap {
             claudeSessionURL(prompt: "Resolve the merge conflicts on \($0): check out its head branch in its own "
                 + "worktree, merge its base branch into it, resolve the conflicts, run the tests and push.")
         }
@@ -433,7 +460,11 @@ struct DeskPanelView: View {
 
     /// A new Claude Code session that merges the PR only when every merge condition holds.
     static func mergeSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        gitHubPullRequestURL(pr.url).flatMap {
+        mergeSessionURL(prURL: pr.url)
+    }
+
+    static func mergeSessionURL(prURL: String) -> URL? {
+        gitHubPullRequestURL(prURL).flatMap {
             claudeSessionURL(prompt: "Merge \($0) if it is approved, its checks pass and it has no conflicts. "
                 + "If anything blocks the merge, list what blocks it and stop.")
         }
@@ -441,7 +472,11 @@ struct DeskPanelView: View {
 
     /// A new Claude Code session running `/address-pr-feedback` on the PR.
     static func addressSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        gitHubPullRequestURL(pr.url).flatMap { claudeSessionURL(prompt: "/address-pr-feedback \($0)") }
+        addressSessionURL(prURL: pr.url)
+    }
+
+    static func addressSessionURL(prURL: String) -> URL? {
+        gitHubPullRequestURL(prURL).flatMap { claudeSessionURL(prompt: "/address-pr-feedback \($0)") }
     }
 
     /// The PR link rebuilt from its parts when it is exactly
@@ -516,13 +551,13 @@ struct DeskItem: Identifiable, Equatable {
     enum Kind: Equatable { case question, pullRequest, review }
 
     enum Verb: Equatable {
-        case answer, merge, fix, review, open, addressFeedback, openOnGitHub
+        case answer, merge, fix, review, open, addressFeedback, openOnGitHub, openSession
 
         /// Starts a new Claude Code session, so it needs a `claude://` handler.
         var startsSession: Bool {
             switch self {
             case .merge, .fix, .review, .addressFeedback: true
-            case .answer, .open, .openOnGitHub: false
+            case .answer, .open, .openOnGitHub, .openSession: false
             }
         }
     }
@@ -569,6 +604,9 @@ struct DeskItem: Identifiable, Equatable {
     var primary: Action?
     var more: [Action]
     var openURL: URL?
+    /// The session's own reply choices, sent back to it by `sessionId`.
+    var choices: [String] = []
+    var sessionId: String?
 
     func visiblePrimary(canStartSessions: Bool) -> Action? {
         primary.flatMap { canStartSessions || !$0.verb.startsSession ? $0 : nil }
@@ -583,6 +621,7 @@ private struct DeskItemRow: View {
     let item: DeskItem
     /// The first row, the next thing to do, is the only one with a filled amber button.
     let isNext: Bool
+    let onReply: (String, String) -> Void
     let sideInset: CGFloat
     let lang: LanguageManager
     let canStartSessions: Bool
@@ -606,6 +645,10 @@ private struct DeskItemRow: View {
                     .foregroundStyle(V6Palette.paper.opacity(0.6))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                if let sessionId = item.sessionId, !item.choices.isEmpty {
+                    DeskChoiceButtons(choices: item.choices, emphasizeFirst: isNext) { onReply($0, sessionId) }
+                        .padding(.top, 6)
+                }
             }
             Spacer(minLength: 8)
             if let primary = visiblePrimary {
@@ -718,6 +761,50 @@ private struct DeskItemRow: View {
         case .open: lang.t("desk.verb.open")
         case .addressFeedback: lang.t("desk.menu.address")
         case .openOnGitHub: lang.t("desk.menu.openGitHub")
+        case .openSession: lang.t("desk.menu.openSession")
         }
+    }
+}
+
+/// A session's own reply choices as buttons. The first is its recommendation.
+struct DeskChoiceButtons: View {
+    let choices: [String]
+    let emphasizeFirst: Bool
+    let onPick: (String) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
+                let filled = emphasizeFirst && index == 0
+                Button { onPick(choice) } label: {
+                    Text(choice)
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
+                        .foregroundStyle(filled ? Color(red: 0.17, green: 0.13, blue: 0.06) : V6Palette.paper)
+                        .lineLimit(1)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 4)
+                        .background(
+                            filled ? IslandDesignPalette.Status.waitingForAnswer : V6Palette.paper.opacity(0.1),
+                            in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}
+
+/// Amber counts on the tab bar: only what needs you.
+struct DeskTabBadges: Equatable {
+    var desk = 0
+    var myPRs = 0
+    var reviews = 0
+
+    init() {}
+
+    init(_ desk: DeskFile) {
+        self.desk = DeskPanelView.needsYouItems(desk).count
+        myPRs = desk.myPrs.filter { $0.stage == "fix" || $0.stage == "merge" }.count
+        reviews = desk.reviews.count
     }
 }

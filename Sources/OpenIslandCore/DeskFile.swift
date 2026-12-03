@@ -15,6 +15,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var sessionId: String?
         public var link: String?
         public var project: String?
+        /// Reply labels the session offered with the question; the first is its recommendation.
+        public var choices: [String]?
     }
 
     public struct Project: Codable, Equatable, Sendable {
@@ -57,6 +59,37 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var title: String
         public var author: String?
         public var age: Double?
+        /// The review session's open question about this PR, when one is waiting.
+        public var session: ReviewSession?
+        /// A running session is reviewing this PR.
+        public var running: Bool?
+    }
+
+    public struct ReviewSession: Codable, Equatable, Sendable {
+        public var question: String
+        public var choices: [String]?
+        public var sessionId: String?
+    }
+
+    /// One of your open PRs. `stage` is draft, waiting, fix or merge.
+    public struct MyPullRequest: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var stage: String
+        public var action: String?
+        public var idle: Double?
+        public var age: Double?
+        public var ci: String?
+        public var requested: Int?
+        public var project: String?
+    }
+
+    public struct MergedPullRequest: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var mergedAt: String?
     }
 
     public struct StaleGroup: Codable, Equatable, Sendable {
@@ -86,6 +119,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
     public var staleTotal: Int
     public var running: [RunningSession]
     public var errors: [String]
+    public var myPrs: [MyPullRequest]
+    public var merged: [MergedPullRequest]
 
     public var builtAt: Date? { Self.parseTimestamp(at) }
 
@@ -93,7 +128,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case schema, at, questions, projects, prs, inReview, reviews, reviewsMore
-        case stale, staleTotal, running, errors
+        case stale, staleTotal, running, errors, myPrs, merged
     }
 
     public init(from decoder: Decoder) throws {
@@ -110,6 +145,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
         staleTotal = try c.decodeIfPresent(Int.self, forKey: .staleTotal) ?? 0
         running = try c.decodeIfPresent([RunningSession].self, forKey: .running) ?? []
         errors = try c.decodeIfPresent([String].self, forKey: .errors) ?? []
+        myPrs = try c.decodeIfPresent([MyPullRequest].self, forKey: .myPrs) ?? []
+        merged = try c.decodeIfPresent([MergedPullRequest].self, forKey: .merged) ?? []
     }
 
     /// `desk.py` writes `datetime.isoformat()` in UTC, which carries six
