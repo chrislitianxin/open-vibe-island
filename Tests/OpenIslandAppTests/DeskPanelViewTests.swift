@@ -156,6 +156,100 @@ struct DeskPanelViewTests {
             < DeskPanelView.estimatedHeight(for: busy, producerError: nil))
     }
 
+    private static let tabsFixture = #"""
+    {"schema": 1, "at": "2026-12-02T10:00:00Z",
+     "questions": [{"hours": 0.1, "question": "Post the 3 comments on #12?", "title": "Review", "sessionId": "local_00000000-0000-4000-8000-000000000001", "choices": ["Post 3 comments", "Skip"]},
+                   {"hours": 1, "question": "CLI question?", "choices": ["Yes"]}],
+     "reviews": [{"ref": "w#12", "url": "https://github.com/o/w/pull/12", "title": "Twelve", "author": "zacadapt", "age": 0.1,
+                  "session": {"question": "Post the 3 comments on #12?", "choices": ["Post 3 comments", "Skip"], "sessionId": "local_00000000-0000-4000-8000-000000000001"}},
+                 {"ref": "w#13", "url": "https://github.com/o/w/pull/13", "title": "Thirteen", "author": "a-b", "age": 3, "running": true},
+                 {"ref": "w#14", "url": "https://github.com/o/w/pull/14", "title": "Fourteen", "age": 0.5},
+                 {"ref": "w#15", "url": "https://github.com/o/w/pull/15", "title": "Fifteen", "age": 2.5}],
+     "reviewsMore": 4,
+     "myPrs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Ready", "stage": "merge", "action": "Merge", "age": 2},
+               {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Broken", "stage": "fix", "action": "Fix CI"},
+               {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Draft", "stage": "draft"},
+               {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Waiting", "stage": "waiting", "action": "Request review"},
+               {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Odd", "stage": "unknown"}],
+     "merged": [{"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Done", "mergedAt": "2026-12-01T10:00:00Z"}]}
+    """#
+
+    @Test
+    func questionsWithChoicesShowThemInsteadOfAnswer() throws {
+        let items = DeskPanelView.needsYouItems(try Self.desk(Self.tabsFixture))
+        #expect(items[0].choices == ["Post 3 comments", "Skip"])
+        #expect(items[0].primary == nil)
+        #expect(items[0].more.map(\.verb) == [.openSession])
+        #expect(items[1].choices.isEmpty)
+    }
+
+    @Test
+    func tabBadgesCountOnlyWhatNeedsYou() throws {
+        let badges = DeskTabBadges(try Self.desk(Self.tabsFixture))
+        #expect(badges.myPRs == 3)
+        #expect(badges.reviews == 4)
+        #expect(badges.desk == 6)
+    }
+
+    @Test
+    func myPRsColumnsFollowStagesAndCarryFixAndMerge() throws {
+        let columns = MyPRsPanelView.columns(try Self.desk(Self.tabsFixture))
+        #expect(columns[.merge]?.map(\.title) == ["Ready"])
+        #expect(columns[.merge]?.first?.action?.verb == .merge)
+        #expect(columns[.fix]?.first?.action?.verb == .fix)
+        #expect(columns[.draft]?.first?.action == nil)
+        #expect(columns[.waiting]?.first?.action?.verb == .open)
+        #expect(columns[.merged]?.map(\.title) == ["Done"])
+        #expect(columns.values.flatMap { $0 }.contains { $0.title == "Odd" } == false)
+    }
+
+    @Test
+    func reviewsGroupByWhereYourReviewStands() throws {
+        let desk = try Self.desk(Self.tabsFixture)
+        let groups = ReviewsPanelView.groups(desk.reviews, openSessions: ReviewsPanelView.openSessions(desk))
+        #expect(groups[.ready]?.map(\.ref) == ["w#12"])
+        #expect(groups[.reviewing]?.map(\.ref) == ["w#13"])
+        #expect(groups[.notStarted]?.map(\.ref) == ["w#15", "w#14"])
+        #expect(ReviewsPanelView.waitFraction(hours: 24) == 0.5)
+        #expect(ReviewsPanelView.waitFraction(hours: 96) == 1)
+        #expect(ReviewsPanelView.waitFraction(hours: .nan) == 0)
+        #expect(ReviewsPanelView.median([1, 9, 3]) == 3)
+        #expect(ReviewsPanelView.median([1, 9, 3, 5]) == 4)
+        #expect(ReviewsPanelView.initials("a-b") == "AB")
+        #expect(ReviewsPanelView.initials(nil) == "?")
+    }
+
+    @Test
+    func aReviewIsReadyOnlyWhileItsQuestionIsOpen() throws {
+        let desk = try Self.desk(Self.tabsFixture)
+        let stale = ReviewsPanelView.groups(desk.reviews, openSessions: [])
+        #expect(stale[.ready] == nil)
+        #expect(stale[.notStarted]?.map(\.ref).contains("w#12") == true)
+    }
+
+    @Test
+    func choicesDropEmptiesAndKeepThree() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "questions": [{"hours": 1, "question": "Q?", "sessionId": "local_00000000-0000-4000-8000-000000000001", "choices": ["A", "", "B", "C", "D"]}]}
+        """#)
+        #expect(DeskPanelView.needsYouItems(desk)[0].choices == ["A", "B", "C"])
+        let plain = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [{"hours": 1, "question": "Q?", "sessionId": "local_00000000-0000-4000-8000-000000000001"}]}"#)
+        #expect(DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil)
+            > DeskPanelView.estimatedHeight(for: .loaded(plain), producerError: nil))
+    }
+
+    @Test
+    func aPullRequestWithNoReviewerNeedsYouAndOpens() throws {
+        let desk = try Self.desk(Self.tabsFixture)
+        let waiting = MyPRsPanelView.columns(desk)[.waiting]?.first
+        #expect(waiting?.needsYou == true)
+        #expect(waiting?.action?.verb == .open)
+        #expect(DeskTabBadges(desk).myPRs == 3)
+        let fixWithoutAction = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "myPrs": [{"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Broken", "stage": "fix"}]}"#)
+        #expect(MyPRsPanelView.columns(fixWithoutAction)[.fix]?.first?.action == nil)
+    }
+
     @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))

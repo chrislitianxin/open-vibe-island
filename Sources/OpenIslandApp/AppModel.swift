@@ -753,7 +753,7 @@ final class AppModel {
 
         overlay.appModel = self
         desk.onChange = { [weak self] in
-            guard self?.islandPanelTab == .desk else { return }
+            guard self?.islandPanelTab != .sessions else { return }
             self?.refreshOverlayPlacementIfVisible()
         }
         overlay.restoreDisplayPreference()
@@ -1504,6 +1504,12 @@ final class AppModel {
         if NSWorkspace.shared.open(url) {
             notchClose()
         }
+    }
+
+    /// Answers a Claude Desktop session's open question with one of its own choices.
+    func sendDeskReply(_ reply: String, toDesktopSession sessionID: String) {
+        guard DeskReplySender.send(reply, toDesktopSession: sessionID) else { return }
+        notchClose()
     }
 
     /// Whether click-outside (and similar accidental dismissals) should be

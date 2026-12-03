@@ -543,11 +543,18 @@ final class OverlayPanelController {
         guard model.showsIslandPanelTabSwitch else {
             return sessionTabHeight(for: model)
         }
-        if model.islandPanelTab == .desk {
+        switch model.islandPanelTab {
+        case .desk:
             return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(
                 for: model.desk.result,
                 producerError: model.desk.lastProducerError
             )
+        case .myPRs:
+            return IslandPanelView.panelTabSwitchHeight + MyPRsPanelView.estimatedHeight(for: model.desk.result)
+        case .reviews:
+            return IslandPanelView.panelTabSwitchHeight + ReviewsPanelView.estimatedHeight(for: model.desk.result)
+        case .sessions:
+            break
         }
         return IslandPanelView.panelTabSwitchHeight + sessionTabHeight(for: model)
     }

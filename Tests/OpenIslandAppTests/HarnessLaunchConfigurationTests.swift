@@ -23,6 +23,8 @@ struct HarnessLaunchConfigurationTests {
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Desk"]).panelTab == .desk)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "sessions"]).panelTab == .sessions)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "other"]).panelTab == nil)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "MyPRs"]).panelTab == .myPRs)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "reviews"]).panelTab == .reviews)
     }
 
     @Test
