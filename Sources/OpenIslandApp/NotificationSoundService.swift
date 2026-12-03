@@ -29,13 +29,23 @@ struct NotificationSoundService {
     static let islandSoundName = "Island"
     static let defaultSoundName = islandSoundName
 
-    private static var islandSounds: [NotificationSoundCue: NSSound] = [:]
+    /// Bundled single-chime sounds, keyed by the name shown in Settings.
+    static let rabbitSoundResources: KeyValuePairs<String, String> = [
+        "Rabbit Hop": "rabbit-hop",
+        "Rabbit Kalimba": "rabbit-kalimba",
+        "Rabbit Boing": "rabbit-boing",
+        "Rabbit Squeak": "rabbit-squeak",
+    ]
 
-    /// The Island chimes first, then the system sound names (without file extension).
+    private static var islandSounds: [NotificationSoundCue: NSSound] = [:]
+    private static var rabbitSounds: [String: NSSound] = [:]
+
+    /// The Island chimes first, then the rabbit chimes, then the system sound
+    /// names (without file extension).
     static func availableSounds() -> [String] {
         let fm = FileManager.default
         let systemSounds = (try? fm.contentsOfDirectory(atPath: soundsDirectory)) ?? []
-        return [islandSoundName] + systemSounds
+        return [islandSoundName] + rabbitSoundResources.map(\.key) + systemSounds
             .filter { $0.hasSuffix(".aiff") }
             .map { ($0 as NSString).deletingPathExtension }
             .sorted()
@@ -54,6 +64,9 @@ struct NotificationSoundService {
     /// The sound for a name. The Island chime picks its variant from `cue` and
     /// falls back to Bottle if the chime cannot load, so the default never goes silent.
     static func sound(named name: String, cue: NotificationSoundCue) -> NSSound? {
+        if let resource = rabbitSoundResources.first(where: { $0.key == name })?.value {
+            return rabbitSound(named: name, resource: resource)
+        }
         guard name == islandSoundName else {
             return NSSound(named: NSSound.Name(name))
         }
@@ -86,6 +99,19 @@ struct NotificationSoundService {
     static func playNotification(isMuted: Bool, cue: NotificationSoundCue) {
         guard !isMuted else { return }
         play(selectedSoundName, cue: cue)
+    }
+
+    private static func rabbitSound(named name: String, resource: String) -> NSSound? {
+        if let sound = rabbitSounds[name] {
+            return sound
+        }
+        guard let url = Bundle.appResources.url(forResource: resource, withExtension: "wav"),
+              let sound = NSSound(contentsOf: url, byReference: true) else {
+            soundLog.error("Rabbit chime \(resource, privacy: .public) failed to load")
+            return nil
+        }
+        rabbitSounds[name] = sound
+        return sound
     }
 
     private static func islandSound(for cue: NotificationSoundCue) -> NSSound? {
