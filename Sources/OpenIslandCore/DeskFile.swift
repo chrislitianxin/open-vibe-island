@@ -90,6 +90,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var url: String
         public var title: String
         public var mergedAt: String?
+        public var project: String?
     }
 
     public struct StaleGroup: Codable, Equatable, Sendable {

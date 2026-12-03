@@ -519,7 +519,9 @@ struct IslandPanelView: View {
                         lang: lang,
                         sideInset: sessionListSideInset,
                         onOpen: { model.openDeskLink($0) },
-                        onReply: { model.sendDeskReply($0, toDesktopSession: $1) }
+                        onReply: { model.sendDeskReply($0, toDesktopSession: $1) },
+                        showsProjects: model.deskShowsProjects,
+                        onShowProjects: { model.deskShowsProjects = $0 }
                     )
                 }
             }

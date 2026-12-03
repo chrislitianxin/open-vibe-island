@@ -19,6 +19,11 @@ struct DeskPanelView: View {
     var onOpen: (URL) -> Void
     /// A reply and the Claude Desktop session it answers.
     var onReply: (String, String) -> Void = { _, _ in }
+    var showsProjects = false
+    var onShowProjects: (Bool) -> Void = { _ in }
+
+    /// Height of `header(now:)` before text growth.
+    static var headerHeight: CGFloat { 32 + IslandTextScale.lineGrowth }
 
     @State private var showsAllItems = false
 
@@ -27,8 +32,15 @@ struct DeskPanelView: View {
             VStack(spacing: 0) {
                 header(now: context.date)
                 ScrollView(.vertical) {
-                    content(now: context.date)
-                        .padding(.bottom, 8)
+                    if showsProjects, case let .loaded(desk) = store.result {
+                        VStack(alignment: .leading, spacing: 0) {
+                            errorsBox(desk.errors + (store.lastProducerError.map { [$0] } ?? []))
+                            ProjectsTimelineView(store: store, lang: lang, sideInset: sideInset, onOpen: onOpen)
+                        }
+                    } else {
+                        content(now: context.date)
+                            .padding(.bottom, 8)
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
@@ -60,9 +72,31 @@ struct DeskPanelView: View {
                     .controlSize(.mini)
                     .tint(.white.opacity(0.6))
             }
+            viewSwitch
         }
         .padding(.horizontal, sideInset)
         .frame(height: 28)
+    }
+
+    private var viewSwitch: some View {
+        HStack(spacing: 2) {
+            viewSwitchButton(lang.t("desk.view.needsYou"), selected: !showsProjects) { onShowProjects(false) }
+            viewSwitchButton(lang.t("desk.view.projects"), selected: showsProjects) { onShowProjects(true) }
+        }
+        .padding(2)
+        .background(V6Palette.paper.opacity(0.06), in: Capsule())
+    }
+
+    private func viewSwitchButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11 + IslandTextScale.offset, weight: .semibold))
+                .foregroundStyle(V6Palette.paper.opacity(selected ? 0.9 : 0.5))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 2)
+                .background(V6Palette.paper.opacity(selected ? 0.12 : 0), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Content
@@ -368,11 +402,21 @@ struct DeskPanelView: View {
 
     // MARK: - Helpers
 
+    /// Height of the Projects view: the timeline, or the load notice when the file did not load.
+    static func projectsHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
+        guard case let .loaded(desk) = result else {
+            return estimatedHeight(for: result, producerError: producerError)
+        }
+        let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
+        let errors = errorCount > 0 ? 14 + CGFloat(errorCount) * (36 + 2 * IslandTextScale.lineGrowth) : 0
+        return headerHeight + min(errors + ProjectsTimelineView.estimatedHeight(for: result), maxHeight)
+    }
+
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
     static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
         let line = IslandTextScale.lineGrowth
-        let header: CGFloat = 32 + line
+        let header = headerHeight
         let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }

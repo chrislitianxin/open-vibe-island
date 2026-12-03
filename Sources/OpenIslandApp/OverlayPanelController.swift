@@ -544,6 +544,11 @@ final class OverlayPanelController {
             return sessionTabHeight(for: model)
         }
         switch model.islandPanelTab {
+        case .desk where model.deskShowsProjects:
+            return IslandPanelView.panelTabSwitchHeight + DeskPanelView.projectsHeight(
+                for: model.desk.result,
+                producerError: model.desk.lastProducerError
+            )
         case .desk:
             return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(
                 for: model.desk.result,

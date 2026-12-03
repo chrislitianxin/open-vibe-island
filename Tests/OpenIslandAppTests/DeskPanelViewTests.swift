@@ -251,6 +251,43 @@ struct DeskPanelViewTests {
     }
 
     @Test
+    func timelineLanesPlaceMergesAndOpenPullRequestsInTheWeek() throws {
+        let now = try #require(DeskFile.parseTimestamp("2026-12-08T12:00:00Z"))
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "g1", "name": "Gen UI", "total": 3, "done": 0, "waiting": 1, "running": 2, "idle": 0},
+                      {"id": "g2", "name": "Quiet", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1}],
+         "myPrs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Fix me", "stage": "fix", "action": "Fix CI", "age": 3.5, "project": "Gen UI"},
+                   {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Old draft", "stage": "draft", "age": 30, "project": "Gen UI"},
+                   {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Loose", "stage": "waiting", "age": 1}],
+         "merged": [{"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Done", "mergedAt": "2026-12-07T12:00:00Z", "project": "Gen UI"},
+                    {"ref": "w#8", "url": "https://github.com/o/w/pull/8", "title": "Too old", "mergedAt": "2026-11-20T12:00:00Z", "project": "Gen UI"}]}
+        """#)
+        let lanes = ProjectsTimelineView.lanes(desk, now: now)
+        #expect(lanes.map(\.name) == ["Gen UI", "Quiet", ""])
+        let gen = lanes[0]
+        #expect(gen.merged.map(\.title) == ["Done"])
+        #expect(abs(gen.merged[0].x - 6.0 / 7.0) < 0.001)
+        #expect(gen.open.map(\.title) == ["Old draft", "Fix me"])
+        #expect(gen.open[0].start == 0)
+        #expect(abs(gen.open[1].start - 3.5 / 7.0) < 0.001)
+        #expect(gen.open[1].needsYou)
+        #expect(gen.needsYouCount == 1 && gen.openCount == 2 && gen.running == 2)
+        #expect(lanes[1].isQuiet)
+        #expect(lanes[2].isOther && lanes[2].openCount == 1)
+        #expect(ProjectsTimelineView.dayStarts(now: now).count == 7)
+    }
+
+    @Test
+    func projectsViewReservesRoomForErrorsAndLoadNotices() throws {
+        let desk = try Self.desk(#"{"schema": 1, "at": "2026-12-08T12:00:00Z", "projects": [{"id": "g1", "name": "P", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1}]}"#)
+        let clean = DeskPanelView.projectsHeight(for: .loaded(desk), producerError: nil)
+        #expect(DeskPanelView.projectsHeight(for: .loaded(desk), producerError: "gh failed") > clean)
+        #expect(DeskPanelView.projectsHeight(for: .missing, producerError: nil)
+            == DeskPanelView.estimatedHeight(for: .missing, producerError: nil))
+    }
+
+    @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))
         for result in [DeskLoadResult.missing, .unreadable("bad"), .unsupportedSchema(2), loaded] {
