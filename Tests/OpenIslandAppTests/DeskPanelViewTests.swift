@@ -18,16 +18,9 @@ struct DeskPanelViewTests {
     }
 
     @Test
-    func pullRequestBarSplitsMergedAndNeedsYouOverMergedPlusOpen() {
-        let split = DeskPanelView.pullRequestBarFractions(.init(merged: 3, open: 13, needsYou: 4))
-        #expect(split.merged == 3.0 / 16.0)
-        #expect(split.needsYou == 4.0 / 16.0)
-
-        let empty = DeskPanelView.pullRequestBarFractions(.init(merged: 0, open: 0, needsYou: 0))
-        #expect(empty.merged == 0 && empty.needsYou == 0)
-
-        let overCounted = DeskPanelView.pullRequestBarFractions(.init(merged: 1, open: 1, needsYou: 5))
-        #expect(overCounted.merged + overCounted.needsYou <= 1)
+    func barFillsWithMergedOutOfMergedPlusOpen() {
+        #expect(DeskPanelView.mergedFraction(.init(merged: 3, open: 13, needsYou: 4)) == 3.0 / 16.0)
+        #expect(DeskPanelView.mergedFraction(.init(merged: 0, open: 0, needsYou: 0)) == 0)
     }
 
     @Test
@@ -75,6 +68,92 @@ struct DeskPanelViewTests {
         ] {
             #expect(DeskPanelView.gitHubPullRequestURL(bad) == nil, "\(bad)")
         }
+    }
+
+    private static func desk(_ json: String) throws -> DeskFile {
+        guard case let .loaded(desk) = DeskFileLoader.decode(Data(json.utf8)) else {
+            throw CocoaError(.coderReadCorrupt)
+        }
+        return desk
+    }
+
+    @Test
+    func needsYouPutsQuestionsFirstThenMergeFixOpenThenReviews() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "questions": [{"hours": 0.05, "question": "Push?", "title": "S1", "sessionId": "local_00000000-0000-4000-8000-000000000001", "project": "P"},
+                       {"hours": 2, "question": "Which env?", "title": "CLI"}],
+         "prs": [{"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Needs reviewer", "action": "Request review"},
+                 {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Broken", "action": "Fix CI"},
+                 {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Ready", "action": "Merge"},
+                 {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Comments", "action": "Address review"}],
+         "reviews": [{"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Theirs", "author": "a", "age": 0.5}]}
+        """#)
+        let items = DeskPanelView.needsYouItems(desk)
+        #expect(items.map(\.title) == ["Push?", "Which env?", "Ready", "Broken", "Comments", "Needs reviewer", "Theirs"])
+        #expect(items.map { $0.primary?.verb } == [.answer, nil, .merge, .fix, .fix, .open, .review])
+        #expect(items[3].meta == .pullRequest(ref: "w#2", reason: .fixChecks))
+        #expect(items[4].more.map(\.verb) == [.openOnGitHub])
+        #expect(items[2].more.map(\.verb) == [.addressFeedback, .openOnGitHub])
+        #expect(items[5].more.map(\.verb) == [.addressFeedback])
+        #expect(items[6].meta == .review(ref: "w#9", author: "a", hours: 12))
+    }
+
+    @Test
+    func eachPullRequestActionStartsItsOwnSession() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "reviews": [{"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Theirs"}],
+         "prs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Ready", "action": "Merge"},
+                 {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Comments", "action": "Address review"},
+                 {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Broken", "action": "Fix CI"},
+                 {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Conflicted", "action": "Resolve conflict"},
+                 {"ref": "w#6", "url": "https://github.com/o/w/pull/6 extra", "title": "Bad link", "action": "Merge"}]}
+        """#)
+        let items = DeskPanelView.needsYouItems(desk)
+        func prompt(_ url: URL?) -> String? {
+            url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }?.queryItems?.first { $0.name == "q" }?.value
+        }
+        func item(_ title: String) -> DeskItem? { items.first { $0.title == title } }
+        #expect(prompt(item("Ready")?.primary?.url)?.hasPrefix("Merge https://github.com/o/w/pull/1 if it is approved") == true)
+        #expect(prompt(item("Comments")?.primary?.url) == "/address-pr-feedback https://github.com/o/w/pull/3")
+        #expect(prompt(item("Broken")?.primary?.url)?.hasPrefix("Fix the failing checks on https://github.com/o/w/pull/2") == true)
+        #expect(prompt(item("Broken")?.primary?.url)?.contains("If no check is failing") == true)
+        #expect(prompt(item("Conflicted")?.primary?.url)?.hasPrefix("Resolve the merge conflicts on https://github.com/o/w/pull/5: check out its head branch") == true)
+        #expect(prompt(item("Theirs")?.primary?.url) == "/pr-review https://github.com/o/w/pull/9")
+        #expect(item("Bad link")?.primary == nil)
+    }
+
+    @Test
+    func withoutAClaudeHandlerOnlyAnswerAndOpenRemain() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "questions": [{"hours": 1, "question": "Q?", "sessionId": "local_00000000-0000-4000-8000-000000000001"}],
+         "prs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Ready", "action": "Merge"},
+                 {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Needs reviewer", "action": "Request review"}]}
+        """#)
+        let items = DeskPanelView.needsYouItems(desk)
+        #expect(items.map { $0.visiblePrimary(canStartSessions: false)?.verb } == [.answer, nil, .open])
+        #expect(items[1].menuActions(canStartSessions: false).map(\.verb) == [.openOnGitHub])
+        #expect(items[1].menuActions(canStartSessions: true).map(\.verb) == [.addressFeedback, .openOnGitHub])
+    }
+
+    @Test
+    func collapsedListHidesOnlyQuestionsPastTheCap() throws {
+        let questions = (0..<9).map { #"{"hours": 1, "question": "Q\#($0)?"}"# }.joined(separator: ",")
+        let desk = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [\#(questions)], "#
+            + #""prs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Ready", "action": "Merge"}]}"#)
+        let shown = DeskPanelView.collapsed(DeskPanelView.needsYouItems(desk))
+        #expect(shown.filter { $0.kind == .question }.count == DeskPanelView.collapsedQuestionCount)
+        #expect(shown.last?.title == "Ready")
+    }
+
+    @Test
+    func emptyDeskEstimatesTheNothingNeedsYouState() throws {
+        let empty = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-02T10:00:00Z"}"#.utf8))
+        let busy = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [{"hours": 1, "question": "Q?"}]}"#.utf8))
+        #expect(DeskPanelView.estimatedHeight(for: empty, producerError: nil)
+            < DeskPanelView.estimatedHeight(for: busy, producerError: nil))
     }
 
     @Test

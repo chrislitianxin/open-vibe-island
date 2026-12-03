@@ -2,19 +2,23 @@ import AppKit
 import OpenIslandCore
 import SwiftUI
 
-/// Read-only view of `desk.json`. A row opens its session or PR. Review, Merge
-/// and Address start a new Claude Code session with a prompt for that PR; the
-/// app itself never merges, closes or replies.
+/// View of `desk.json`: one list of what waits on the user, one verb per row,
+/// then per-project PR progress. A verb opens the waiting session or starts a
+/// new Claude Code session with a prompt for that PR; the app itself never
+/// merges, closes or replies.
 struct DeskPanelView: View {
-    static let maxHeight: CGFloat = 560
-    static let collapsedQuestionCount = 8
+    static let maxHeight: CGFloat = 720
+    /// Questions shown before "Show all". PRs and reviews always show: hiding
+    /// them behind a long run of questions would hide every Merge and Review.
+    static let collapsedQuestionCount = 6
+    static let projectColumns = 3
 
     var store: DeskStore
     var lang: LanguageManager
     var sideInset: CGFloat
     var onOpen: (URL) -> Void
 
-    @State private var showsAllQuestions = false
+    @State private var showsAllItems = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -36,31 +40,19 @@ struct DeskPanelView: View {
 
     private func header(now: Date) -> some View {
         HStack(spacing: 8) {
-            Text(lang.t("island.panelTab.desk").uppercased())
-                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
-                .tracking(1.4)
-                .foregroundStyle(V6Palette.paper.opacity(0.55))
-
             if let desk = store.desk {
-                let builtAt = desk.builtAt
-                let isStale = builtAt.map { now.timeIntervalSince($0) > DeskStore.staleAfter } ?? true
-                if let builtAt {
-                    Text(lang.t("desk.updated", builtAt.formatted(
-                        date: Calendar.current.isDate(builtAt, inSameDayAs: now) ? .omitted : .abbreviated,
-                        time: .shortened
-                    )))
-                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                    .foregroundStyle(V6Palette.paper.opacity(0.4))
+                if let builtAt = desk.builtAt {
+                    Text(lang.t("desk.updated", Self.relativeAge(builtAt, now: now)))
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .regular))
+                        .foregroundStyle(V6Palette.paper.opacity(0.6))
                 }
-                if isStale {
+                if desk.builtAt.map({ now.timeIntervalSince($0) > DeskStore.staleAfter }) ?? true {
                     Text(lang.t("desk.stale"))
-                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(IslandDesignPalette.Status.approvalAccent)
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
+                        .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
                 }
             }
-
             Spacer(minLength: 0)
-
             if store.isRefreshing {
                 ProgressView()
                     .controlSize(.mini)
@@ -68,10 +60,7 @@ struct DeskPanelView: View {
             }
         }
         .padding(.horizontal, sideInset)
-        .frame(height: 36)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(.white.opacity(0.055)).frame(height: 1)
-        }
+        .frame(height: 28)
     }
 
     // MARK: - Content
@@ -90,12 +79,10 @@ struct DeskPanelView: View {
             producerErrorNotice
         case let .loaded(desk):
             VStack(alignment: .leading, spacing: 0) {
-                counts(desk)
                 errorsBox(desk.errors + (store.lastProducerError.map { [$0] } ?? []))
+                needsYouSection(desk, hasErrors: !desk.errors.isEmpty || store.lastProducerError != nil)
                 projectSection(desk.projects)
-                waitingSection(desk.questions)
-                pullRequestSection(desk.prs)
-                reviewSection(desk)
+                footer(desk)
             }
         }
     }
@@ -116,282 +103,272 @@ struct DeskPanelView: View {
         }
     }
 
-    private func counts(_ desk: DeskFile) -> some View {
-        HStack(spacing: 6) {
-            countTile(desk.questions.count, lang.t("desk.count.waiting"), tint: IslandDesignPalette.Status.waitingForAnswer)
-            countTile(desk.prs.count, lang.t("desk.count.prs"), tint: IslandDesignPalette.Status.completed)
-            countTile(desk.reviewsOwed, lang.t("desk.count.reviews"), tint: IslandDesignPalette.Status.running)
-            countTile(desk.staleTotal, lang.t("desk.count.stale"), tint: IslandDesignPalette.Status.idle)
-        }
-        .padding(.horizontal, sideInset)
-        .padding(.top, 10)
-        .padding(.bottom, 4)
-    }
-
-    private func countTile(_ count: Int, _ label: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(count)")
-                .font(.system(size: 19 + IslandTextScale.offset, weight: .bold, design: .monospaced))
-                .foregroundStyle(count > 0 ? tint : V6Palette.paper.opacity(0.35))
-            Text(label)
-                .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
-                .foregroundStyle(V6Palette.paper.opacity(0.5))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 9)
-        .padding(.vertical, 7)
-        .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-
     @ViewBuilder
     private func errorsBox(_ errors: [String]) -> some View {
         if !errors.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
                 ForEach(Array(errors.enumerated()), id: \.offset) { _, error in
                     Text(error)
-                        .font(.system(size: 13 + IslandTextScale.offset, weight: .medium))
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
                         .foregroundStyle(IslandDesignPalette.Status.waitingForApproval)
                         .lineLimit(2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
             .background(
                 IslandDesignPalette.Status.waitingForApproval.opacity(0.1),
-                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
             .padding(.horizontal, sideInset)
             .padding(.top, 6)
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Needs you
 
     @ViewBuilder
-    private func waitingSection(_ questions: [DeskFile.Question]) -> some View {
-        if !questions.isEmpty {
-            sectionHeader(lang.t("desk.section.waiting"), count: questions.count, tint: IslandDesignPalette.Status.waitingForAnswer)
-            let shown = showsAllQuestions ? questions : Array(questions.prefix(Self.collapsedQuestionCount))
-            ForEach(Array(shown.enumerated()), id: \.offset) { _, question in
-                DeskRow(url: Self.sessionURL(for: question), sideInset: sideInset, onOpen: onOpen) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(question.question)
-                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
-                            .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Text(Self.joined([
-                            Self.compactAge(hours: question.hours),
-                            question.project,
-                            question.title,
-                        ]))
-                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                        .foregroundStyle(V6Palette.paper.opacity(0.42))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    }
-                }
+    private func needsYouSection(_ desk: DeskFile, hasErrors: Bool) -> some View {
+        let items = Self.needsYouItems(desk)
+        if items.isEmpty {
+            if !hasErrors {
+                caughtUp(desk)
             }
-            if questions.count > Self.collapsedQuestionCount {
+        } else {
+            sectionTitle(lang.t("desk.section.needsYou"), count: items.count)
+            let shown = showsAllItems ? items : Self.collapsed(items)
+            ForEach(shown) { item in
+                DeskItemRow(
+                    item: item,
+                    isNext: item.id == items.first?.id,
+                    sideInset: sideInset,
+                    lang: lang,
+                    canStartSessions: Self.canStartClaudeSessions,
+                    onOpen: onOpen
+                )
+            }
+            if Self.collapsed(items).count < items.count {
                 Button {
-                    showsAllQuestions.toggle()
+                    showsAllItems.toggle()
                 } label: {
-                    Text(showsAllQuestions ? lang.t("desk.showFewer") : lang.t("desk.showAll", questions.count))
-                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium))
-                        .foregroundStyle(V6Palette.paper.opacity(0.45))
+                    Text(showsAllItems ? lang.t("desk.showFewer") : lang.t("desk.showAll", items.count))
+                        .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(0.6))
                         .padding(.horizontal, sideInset)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 6)
                 }
                 .buttonStyle(.plain)
             }
         }
     }
 
-    @ViewBuilder
-    private func pullRequestSection(_ prs: [DeskFile.PullRequest]) -> some View {
-        if !prs.isEmpty {
-            sectionHeader(lang.t("desk.section.prs"), count: prs.count, tint: IslandDesignPalette.Status.completed)
-            ForEach(Array(prs.enumerated()), id: \.offset) { _, pr in
-                DeskRow(url: URL(string: pr.url), sideInset: sideInset, onOpen: onOpen) {
-                    HStack(spacing: 8) {
-                        badge(pr.action, tint: Self.actionTint(pr.action))
-                        Text(pr.title)
-                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 6)
-                        refLabel(pr.ref)
-                        sessionButton(lang.t("desk.pr.merge"), Self.mergeSessionURL(for: pr), tint: IslandDesignPalette.Status.completed)
-                        sessionButton(lang.t("desk.pr.address"), Self.addressSessionURL(for: pr), tint: IslandDesignPalette.Status.waitingForAnswer)
-                    }
-                }
+    private func caughtUp(_ desk: DeskFile) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 15 + IslandTextScale.offset, weight: .bold))
+                .foregroundStyle(IslandDesignPalette.Status.completed)
+                .frame(width: 36 + IslandTextScale.offset * 2, height: 36 + IslandTextScale.offset * 2)
+                .background(
+                    IslandDesignPalette.Status.completed.opacity(0.14),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                )
+            VStack(alignment: .leading, spacing: 3) {
+                Text(lang.t("desk.caughtUp.title"))
+                    .font(.system(size: 15 + IslandTextScale.offset, weight: .semibold))
+                    .foregroundStyle(V6Palette.paper)
+                Text(lang.t("desk.caughtUp.body", desk.running.count, desk.inReview))
+                    .font(.system(size: 12 + IslandTextScale.offset))
+                    .foregroundStyle(V6Palette.paper.opacity(0.6))
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, sideInset)
+        .padding(.vertical, 16)
     }
 
-    @ViewBuilder
-    private func reviewSection(_ desk: DeskFile) -> some View {
-        if !desk.reviews.isEmpty {
-            sectionHeader(lang.t("desk.section.reviews"), count: desk.reviewsOwed, tint: IslandDesignPalette.Status.running)
-            ForEach(Array(desk.reviews.enumerated()), id: \.offset) { _, review in
-                DeskRow(url: URL(string: review.url), sideInset: sideInset, onOpen: onOpen) {
-                    HStack(spacing: 8) {
-                        Text(review.title)
-                            .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        Spacer(minLength: 6)
-                        Text(Self.joined([review.author, review.age.map { Self.compactAge(hours: $0 * 24) }]))
-                            .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                            .foregroundStyle(V6Palette.paper.opacity(0.4))
-                            .lineLimit(1)
-                        refLabel(review.ref)
-                        sessionButton(lang.t("desk.review.start"), Self.reviewSessionURL(for: review), tint: IslandDesignPalette.Status.running)
-                    }
-                }
-            }
-            if desk.reviewsMore > 0 {
-                Text(lang.t("desk.reviews.more", desk.reviewsMore))
-                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium))
-                    .foregroundStyle(V6Palette.paper.opacity(0.36))
-                    .padding(.horizontal, sideInset)
-                    .padding(.vertical, 4)
-            }
-        }
-    }
+    // MARK: - Projects
 
     @ViewBuilder
     private func projectSection(_ projects: [DeskFile.Project]) -> some View {
         if !projects.isEmpty {
-            sectionHeader(lang.t("desk.section.projects"), count: projects.count, tint: V6Palette.paper.opacity(0.5))
-            ForEach(Array(projects.enumerated()), id: \.offset) { _, project in
-                if let prs = project.prs {
-                    projectPullRequestRow(project.name, prs)
-                } else {
-                    projectSessionRow(project)
+            Rectangle()
+                .fill(V6Palette.paper.opacity(0.1))
+                .frame(height: 1)
+                .padding(.horizontal, sideInset)
+                .padding(.top, 10)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(lang.t("desk.section.projects"))
+                    .font(.system(size: 13.5 + IslandTextScale.offset, weight: .semibold))
+                    .foregroundStyle(V6Palette.paper)
+                Text(lang.t("desk.projects.caption"))
+                    .font(.system(size: 11.5 + IslandTextScale.offset))
+                    .foregroundStyle(V6Palette.paper.opacity(0.6))
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, sideInset)
+            .padding(.top, 12)
+            .padding(.bottom, 10)
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 28, alignment: .top), count: Self.projectColumns),
+                alignment: .leading,
+                spacing: 14
+            ) {
+                ForEach(projects, id: \.id) { project in
+                    projectCell(project)
                 }
             }
+            .padding(.horizontal, sideInset)
         }
     }
 
-    private func projectPullRequestRow(_ name: String, _ prs: DeskFile.PullRequestCounts) -> some View {
-        let fractions = Self.pullRequestBarFractions(prs)
-        return HStack(spacing: 10) {
-            Text(name)
-                .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
-                .foregroundStyle(.white.opacity(0.82))
-                .lineLimit(1)
-                .frame(width: 160, alignment: .leading)
-            (Text(lang.t("desk.project.prs", prs.merged, prs.open))
-                .foregroundColor(V6Palette.paper.opacity(0.72))
-                + (prs.needsYou > 0
-                    ? Text(" · " + lang.t("desk.project.needsYou", prs.needsYou))
-                        .foregroundColor(IslandDesignPalette.Status.waitingForAnswer)
-                    : Text("")))
-                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                .lineLimit(1)
-            Spacer(minLength: 4)
+    private func projectCell(_ project: DeskFile.Project) -> some View {
+        let merged = project.prs.map(Self.mergedFraction) ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(project.name)
+                    .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium))
+                    .foregroundStyle(V6Palette.paper)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                projectCount(project)
+            }
             GeometryReader { geometry in
                 HStack(spacing: 0) {
                     Rectangle().fill(IslandDesignPalette.Status.completed)
-                        .frame(width: geometry.size.width * fractions.merged)
-                    Rectangle().fill(IslandDesignPalette.Status.waitingForAnswer)
-                        .frame(width: geometry.size.width * fractions.needsYou)
+                        .frame(width: geometry.size.width * merged)
                     Spacer(minLength: 0)
                 }
             }
-            .frame(width: 56, height: 5)
-            .background(V6Palette.paper.opacity(0.12))
+            .frame(height: 4)
+            .background(V6Palette.paper.opacity(0.1))
             .clipShape(Capsule())
         }
-        .padding(.horizontal, sideInset)
-        .padding(.vertical, 6)
     }
 
-    /// Shares of the bar: merged PRs, then open PRs that wait on you, out of merged plus open.
-    static func pullRequestBarFractions(_ prs: DeskFile.PullRequestCounts) -> (merged: CGFloat, needsYou: CGFloat) {
-        let total = max(0, prs.merged) + max(0, prs.open)
-        guard total > 0 else { return (0, 0) }
-        let needsYou = min(max(0, prs.needsYou), max(0, prs.open))
-        return (CGFloat(max(0, prs.merged)) / CGFloat(total), CGFloat(needsYou) / CGFloat(total))
-    }
-
-    private func projectSessionRow(_ project: DeskFile.Project) -> some View {
-                HStack(spacing: 8) {
-                    Text(project.name)
-                        .font(.system(size: 13.5 + IslandTextScale.offset, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.82))
-                        .lineLimit(1)
-                    Text(lang.t("desk.project.archived", project.done, project.total))
-                        .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                        .foregroundStyle(V6Palette.paper.opacity(0.4))
-                        .lineLimit(1)
-                    Spacer(minLength: 6)
-                    projectCount(project.waiting, lang.t("desk.project.waiting"), tint: IslandDesignPalette.Status.waitingForAnswer)
-                    projectCount(project.running, lang.t("desk.project.running"), tint: IslandDesignPalette.Status.running)
-                    projectCount(project.idle, lang.t("desk.project.idle"), tint: IslandDesignPalette.Status.idle)
-                }
-                .padding(.horizontal, sideInset)
-                .padding(.vertical, 6)
-    }
-
-    private func projectCount(_ count: Int, _ label: String, tint: Color) -> some View {
-        HStack(spacing: 3) {
-            Circle().fill(count > 0 ? tint : V6Palette.paper.opacity(0.2)).frame(width: 5, height: 5)
-            Text("\(count) \(label)")
-                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                .foregroundStyle(V6Palette.paper.opacity(count > 0 ? 0.6 : 0.3))
+    private func projectCount(_ project: DeskFile.Project) -> some View {
+        let needsYou = project.prs?.needsYou ?? project.waiting
+        let base: Text = if let prs = project.prs {
+            Text("\(prs.merged) / \(prs.merged + prs.open)")
+        } else {
+            Text(lang.t("desk.project.sessions", project.total - project.done))
         }
-        .fixedSize()
+        return (base.foregroundColor(V6Palette.paper.opacity(0.6))
+            + (needsYou > 0
+                ? Text(" · \(needsYou)").foregroundColor(IslandDesignPalette.Status.waitingForAnswer)
+                : Text("")))
+            .font(.system(size: 11.5 + IslandTextScale.offset).monospacedDigit())
+            .lineLimit(1)
+            .fixedSize()
     }
 
-    private func sectionHeader(_ title: String, count: Int, tint: Color) -> some View {
-        HStack(spacing: 8) {
-            Circle().fill(tint).frame(width: 7, height: 7)
-            Text(title.uppercased())
-                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .semibold, design: .monospaced))
-                .tracking(0.4)
-                .foregroundStyle(V6Palette.paper.opacity(0.7))
+    // MARK: - Footer
+
+    private func footer(_ desk: DeskFile) -> some View {
+        HStack(spacing: 12) {
+            if desk.staleTotal > 0, let url = Self.staleSearchURL {
+                Button { onOpen(url) } label: {
+                    Text(lang.t("desk.footer.stale", desk.staleTotal))
+                        .foregroundStyle(V6Palette.paper.opacity(0.72))
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            Text(Self.joined([
+                desk.inReview > 0 ? lang.t("desk.footer.inReview", desk.inReview) : nil,
+                desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
+            ]))
+            .foregroundStyle(V6Palette.paper.opacity(0.6))
+            .lineLimit(1)
+        }
+        .font(.system(size: 12 + IslandTextScale.offset))
+        .padding(.horizontal, sideInset)
+        .padding(.top, 16)
+    }
+
+    private func sectionTitle(_ title: String, count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13.5 + IslandTextScale.offset, weight: .semibold))
+                .foregroundStyle(V6Palette.paper)
             Text("\(count)")
-                .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-                .foregroundStyle(V6Palette.paper.opacity(0.4))
+                .font(.system(size: 13 + IslandTextScale.offset, weight: .semibold).monospacedDigit())
+                .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, sideInset)
-        .padding(.top, 12)
+        .padding(.top, 10)
         .padding(.bottom, 4)
     }
 
-    private func badge(_ title: String, tint: Color) -> some View {
-        Text(title)
-            .font(.system(size: 12 + IslandTextScale.offset, weight: .semibold))
-            .foregroundStyle(tint)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-    }
+    // MARK: - Needs you model
 
-    @ViewBuilder
-    private func sessionButton(_ title: String, _ url: URL?, tint: Color) -> some View {
-        if let url, Self.canStartClaudeSessions {
-            Button { onOpen(url) } label: { badge(title, tint: tint) }
-                .buttonStyle(.plain)
+    /// Everything waiting on the user, one verb each: blocked agents first,
+    /// then PRs to merge, then PRs to fix, then PRs to open, then reviews.
+    static func needsYouItems(_ desk: DeskFile) -> [DeskItem] {
+        var items: [DeskItem] = desk.questions.enumerated().map { index, question in
+            DeskItem(
+                id: "q-\(index)-\(question.sessionId ?? question.transcriptId ?? "")",
+                kind: .question,
+                title: question.question,
+                meta: .question(project: question.project, session: question.title, hours: question.hours),
+                primary: sessionURL(for: question).map { DeskItem.Action(verb: .answer, url: $0) },
+                more: [],
+                openURL: sessionURL(for: question)
+            )
         }
+        let prItems = desk.prs.compactMap { pr -> (rank: Int, item: DeskItem)? in
+            let action = DeskItem.PullRequestAction(rawAction: pr.action)
+            let primary: DeskItem.Action? = switch action {
+            case .merge: mergeSessionURL(for: pr).map { .init(verb: .merge, url: $0) }
+            case .fixChecks: fixChecksSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
+            case .resolveConflict: resolveConflictSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
+            case .addressReview: addressSessionURL(for: pr).map { .init(verb: .fix, url: $0) }
+            case .requestReview, .other: URL(string: pr.url).map { .init(verb: .open, url: $0) }
+            }
+            var more: [DeskItem.Action] = []
+            if action != .addressReview, let address = addressSessionURL(for: pr) {
+                more.append(.init(verb: .addressFeedback, url: address))
+            }
+            if primary?.verb != .open, let url = URL(string: pr.url) {
+                more.append(.init(verb: .openOnGitHub, url: url))
+            }
+            let item = DeskItem(
+                id: "pr-\(pr.url)",
+                kind: .pullRequest,
+                title: pr.title,
+                meta: .pullRequest(ref: pr.ref, reason: action),
+                primary: primary,
+                more: more,
+                openURL: URL(string: pr.url)
+            )
+            return (action.rank, item)
+        }
+        items += prItems.enumerated()
+            .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
+            .map(\.element.item)
+        items += desk.reviews.map { review in
+            DeskItem(
+                id: "review-\(review.url)",
+                kind: .review,
+                title: review.title,
+                meta: .review(ref: review.ref, author: review.author, hours: review.age.map { $0 * 24 }),
+                primary: reviewSessionURL(for: review).map { .init(verb: .review, url: $0) },
+                more: URL(string: review.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
+                openURL: URL(string: review.url)
+            )
+        }
+        return items
     }
 
-    private func refLabel(_ ref: String) -> some View {
-        Text(ref)
-            .font(.system(size: 12.5 + IslandTextScale.offset, weight: .medium, design: .monospaced))
-            .foregroundStyle(V6Palette.paper.opacity(0.45))
-            .lineLimit(1)
-            .fixedSize()
+    static func collapsed(_ items: [DeskItem]) -> [DeskItem] {
+        var questions = 0
+        return items.filter { item in
+            guard item.kind == .question else { return true }
+            questions += 1
+            return questions <= collapsedQuestionCount
+        }
     }
 
     // MARK: - Helpers
@@ -400,26 +377,49 @@ struct DeskPanelView: View {
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
     static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
         let line = IslandTextScale.lineGrowth
-        let header: CGFloat = 40 + line
+        let header: CGFloat = 32 + line
         let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }
             return header + noticeHeight + producerErrorHeight
         }
-        var body: CGFloat = 68 + 2 * line
+        var body: CGFloat = 0
         let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
         if errorCount > 0 { body += 14 + CGFloat(errorCount) * (36 + 2 * line) }
-        let sectionHeader: CGFloat = 35 + line
-        if !desk.questions.isEmpty {
-            let rows = min(desk.questions.count, collapsedQuestionCount)
-            body += sectionHeader + CGFloat(rows) * (62 + 2 * line) + (desk.questions.count > rows ? 25 : 0)
+        let items = needsYouItems(desk)
+        if items.isEmpty {
+            body += 70 + 2 * line
+        } else {
+            let rows = collapsed(items).count
+            body += 36 + line + CGFloat(rows) * (56 + 2 * line) + (items.count > rows ? 30 + line : 0)
         }
-        if !desk.prs.isEmpty { body += sectionHeader + CGFloat(desk.prs.count) * (33 + line) }
-        if !desk.reviews.isEmpty {
-            body += sectionHeader + CGFloat(desk.reviews.count) * (33 + line) + (desk.reviewsMore > 0 ? 25 : 0)
+        if !desk.projects.isEmpty {
+            let gridRows = (desk.projects.count + projectColumns - 1) / projectColumns
+            body += 62 + line + CGFloat(gridRows) * (32 + line) + CGFloat(max(0, gridRows - 1)) * 14
         }
-        if !desk.projects.isEmpty { body += sectionHeader + CGFloat(desk.projects.count) * (31 + line) }
-        return header + min(body + 8, maxHeight)
+        body += 40 + line
+        return header + min(body + 12, maxHeight)
+    }
+
+    /// Your open PRs, least recently updated first: the stale ones lead.
+    static let staleSearchURL = URL(string: "https://github.com/pulls?q=is%3Apr+is%3Aopen+author%3A%40me+sort%3Aupdated-asc")
+
+    /// A new Claude Code session that fixes the PR's failing checks.
+    static func fixChecksSessionURL(for pr: DeskFile.PullRequest) -> URL? {
+        gitHubPullRequestURL(pr.url).flatMap {
+            claudeSessionURL(prompt: "Fix the failing checks on \($0) and push the fix to its branch. "
+                + "If no check is failing, list the checks still running and stop.")
+        }
+    }
+
+    /// A new Claude Code session that resolves the PR's conflicts on its own branch.
+    /// `/resolve-conflicts` ignores a PR argument and merges into whatever branch
+    /// the session's folder has checked out, so the prompt names the steps.
+    static func resolveConflictSessionURL(for pr: DeskFile.PullRequest) -> URL? {
+        gitHubPullRequestURL(pr.url).flatMap {
+            claudeSessionURL(prompt: "Resolve the merge conflicts on \($0): check out its head branch in its own "
+                + "worktree, merge its base branch into it, resolve the conflicts, run the tests and push.")
+        }
     }
 
     /// Whether anything handles `claude://` links, so the session buttons can open.
@@ -494,42 +494,230 @@ struct DeskPanelView: View {
         return String(format: "%.0fd", (hours / 24).rounded(.down))
     }
 
-    private static func joined(_ parts: [String?]) -> String {
+    static func relativeAge(_ date: Date, now: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter.localizedString(for: min(date, now), relativeTo: now)
+    }
+
+    static func joined(_ parts: [String?]) -> String {
         parts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
-    private static func actionTint(_ action: String) -> Color {
-        switch action {
-        case "Merge": IslandDesignPalette.Status.completed
-        case "Fix CI", "Resolve conflict": IslandDesignPalette.Status.waitingForApproval
-        case "Address review": IslandDesignPalette.Status.waitingForAnswer
-        default: IslandDesignPalette.Status.running
-        }
+    /// The bar's filled share: merged PRs out of merged plus open.
+    static func mergedFraction(_ prs: DeskFile.PullRequestCounts) -> CGFloat {
+        let total = max(0, prs.merged) + max(0, prs.open)
+        guard total > 0 else { return 0 }
+        return CGFloat(max(0, prs.merged)) / CGFloat(total)
     }
 }
 
-private struct DeskRow<Content: View>: View {
-    let url: URL?
+struct DeskItem: Identifiable, Equatable {
+    enum Kind: Equatable { case question, pullRequest, review }
+
+    enum Verb: Equatable {
+        case answer, merge, fix, review, open, addressFeedback, openOnGitHub
+
+        /// Starts a new Claude Code session, so it needs a `claude://` handler.
+        var startsSession: Bool {
+            switch self {
+            case .merge, .fix, .review, .addressFeedback: true
+            case .answer, .open, .openOnGitHub: false
+            }
+        }
+    }
+
+    enum PullRequestAction: Equatable {
+        case merge, fixChecks, resolveConflict, addressReview, requestReview, other
+
+        /// `desk.py`'s action labels.
+        init(rawAction: String) {
+            switch rawAction {
+            case "Merge": self = .merge
+            case "Fix CI": self = .fixChecks
+            case "Resolve conflict": self = .resolveConflict
+            case "Address review": self = .addressReview
+            case "Request review": self = .requestReview
+            default: self = .other
+            }
+        }
+
+        var rank: Int {
+            switch self {
+            case .merge: 0
+            case .fixChecks, .resolveConflict, .addressReview: 1
+            case .requestReview, .other: 2
+            }
+        }
+    }
+
+    enum Meta: Equatable {
+        case question(project: String?, session: String?, hours: Double)
+        case pullRequest(ref: String, reason: PullRequestAction)
+        case review(ref: String, author: String?, hours: Double?)
+    }
+
+    struct Action: Equatable {
+        var verb: Verb
+        var url: URL
+    }
+
+    var id: String
+    var kind: Kind
+    var title: String
+    var meta: Meta
+    var primary: Action?
+    var more: [Action]
+    var openURL: URL?
+
+    func visiblePrimary(canStartSessions: Bool) -> Action? {
+        primary.flatMap { canStartSessions || !$0.verb.startsSession ? $0 : nil }
+    }
+
+    func menuActions(canStartSessions: Bool) -> [Action] {
+        more.filter { canStartSessions || !$0.verb.startsSession }
+    }
+}
+
+private struct DeskItemRow: View {
+    let item: DeskItem
+    /// The first row, the next thing to do, is the only one with a filled amber button.
+    let isNext: Bool
     let sideInset: CGFloat
+    let lang: LanguageManager
+    let canStartSessions: Bool
     let onOpen: (URL) -> Void
-    @ViewBuilder let content: () -> Content
 
     @State private var isHovering = false
 
+    private var offset: CGFloat { IslandTextScale.offset }
+
     var body: some View {
-        content()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.white.opacity(isHovering && url != nil ? 0.07 : 0))
-            )
-            .padding(.horizontal, max(0, sideInset - 10))
-            .contentShape(Rectangle())
-            .onHover { isHovering = $0 }
-            .onTapGesture {
-                if let url { onOpen(url) }
+        HStack(spacing: 12) {
+            kindTile
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.system(size: 13.5 + offset, weight: .regular))
+                    .foregroundStyle(V6Palette.paper)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                metaText
+                    .font(.system(size: 11.5 + offset))
+                    .foregroundStyle(V6Palette.paper.opacity(0.6))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
+            Spacer(minLength: 8)
+            if let primary = visiblePrimary {
+                Button { onOpen(primary.url) } label: {
+                    Text(label(for: primary.verb))
+                        .font(.system(size: 12.5 + offset, weight: .medium))
+                        .foregroundStyle(isNext ? Color(red: 0.17, green: 0.13, blue: 0.06) : V6Palette.paper)
+                        .frame(minWidth: 52 + offset * 4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(
+                            isNext
+                                ? IslandDesignPalette.Status.waitingForAnswer
+                                : V6Palette.paper.opacity(0.1),
+                            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+            moreMenu
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(V6Palette.paper.opacity(isHovering ? 0.06 : 0))
+        )
+        .padding(.horizontal, max(0, sideInset - 10))
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .onTapGesture {
+            if let url = item.openURL { onOpen(url) }
+        }
+    }
+
+    private var visiblePrimary: DeskItem.Action? { item.visiblePrimary(canStartSessions: canStartSessions) }
+
+    private var menuActions: [DeskItem.Action] { item.menuActions(canStartSessions: canStartSessions) }
+
+    /// Kept in the layout while hidden so the row never shifts when the pointer enters it.
+    @ViewBuilder
+    private var moreMenu: some View {
+        let actions = menuActions
+        Menu {
+            ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
+                Button(label(for: action.verb)) { onOpen(action.url) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 12 + offset, weight: .semibold))
+                .foregroundStyle(V6Palette.paper.opacity(0.72))
+                .frame(width: 26 + offset, height: 26 + offset)
+                .background(V6Palette.paper.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .opacity(isHovering && !actions.isEmpty ? 1 : 0)
+        .allowsHitTesting(isHovering && !actions.isEmpty)
+        .accessibilityLabel(lang.t("desk.menu.more"))
+    }
+
+    private var kindTile: some View {
+        let isWaiting = item.kind == .question
+        let symbol = switch item.kind {
+        case .question: "questionmark.bubble"
+        case .pullRequest: "arrow.triangle.pull"
+        case .review: "eye"
+        }
+        return Image(systemName: symbol)
+            .font(.system(size: 12 + offset, weight: .semibold))
+            .foregroundStyle(isWaiting ? IslandDesignPalette.Status.waitingForAnswer : V6Palette.paper.opacity(0.72))
+            .frame(width: 26 + offset, height: 26 + offset)
+            .background(
+                (isWaiting ? IslandDesignPalette.Status.waitingForAnswer.opacity(0.14) : V6Palette.paper.opacity(0.07)),
+                in: RoundedRectangle(cornerRadius: 7, style: .continuous)
+            )
+    }
+
+    private var metaText: Text {
+        switch item.meta {
+        case let .question(project, session, hours):
+            return Text(DeskPanelView.joined([project, session, lang.t("desk.meta.waiting", DeskPanelView.compactAge(hours: hours))]))
+        case let .pullRequest(ref, reason):
+            return Text(ref).font(.system(size: 11.5 + offset, design: .monospaced))
+                + Text(" · " + reasonText(reason))
+        case let .review(ref, author, hours):
+            return Text(ref).font(.system(size: 11.5 + offset, design: .monospaced))
+                + Text(" · " + DeskPanelView.joined([author, hours.map { DeskPanelView.compactAge(hours: $0) }]))
+        }
+    }
+
+    private func reasonText(_ reason: DeskItem.PullRequestAction) -> String {
+        switch reason {
+        case .merge: lang.t("desk.reason.merge")
+        case .fixChecks: lang.t("desk.reason.fixChecks")
+        case .resolveConflict: lang.t("desk.reason.conflict")
+        case .addressReview: lang.t("desk.reason.address")
+        case .requestReview: lang.t("desk.reason.requestReview")
+        case .other: lang.t("desk.reason.other")
+        }
+    }
+
+    private func label(for verb: DeskItem.Verb) -> String {
+        switch verb {
+        case .answer: lang.t("desk.verb.answer")
+        case .merge: lang.t("desk.pr.merge")
+        case .fix: lang.t("desk.verb.fix")
+        case .review: lang.t("desk.review.start")
+        case .open: lang.t("desk.verb.open")
+        case .addressFeedback: lang.t("desk.menu.address")
+        case .openOnGitHub: lang.t("desk.menu.openGitHub")
+        }
     }
 }
