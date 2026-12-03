@@ -21,7 +21,8 @@ enum NotificationSoundCue: Equatable {
 }
 
 /// Manages notification sound playback: the bundled Island chimes, which
-/// differ for prompts and completions, or a macOS system sound.
+/// differ for prompts and completions, a bundled rabbit chime, or a macOS
+/// system sound.
 @MainActor
 struct NotificationSoundService {
     private static let soundsDirectory = "/System/Library/Sounds"
@@ -65,7 +66,7 @@ struct NotificationSoundService {
     /// falls back to Bottle if the chime cannot load, so the default never goes silent.
     static func sound(named name: String, cue: NotificationSoundCue) -> NSSound? {
         if let resource = rabbitSoundResources.first(where: { $0.key == name })?.value {
-            return rabbitSound(named: name, resource: resource)
+            return rabbitSound(named: name, resource: resource) ?? NSSound(named: NSSound.Name("Bottle"))
         }
         guard name == islandSoundName else {
             return NSSound(named: NSSound.Name(name))
@@ -107,7 +108,7 @@ struct NotificationSoundService {
         }
         guard let url = Bundle.appResources.url(forResource: resource, withExtension: "wav"),
               let sound = NSSound(contentsOf: url, byReference: true) else {
-            soundLog.error("Rabbit chime \(resource, privacy: .public) failed to load")
+            soundLog.error("Rabbit chime \(resource, privacy: .public) failed to load; playing Bottle")
             return nil
         }
         rabbitSounds[name] = sound
