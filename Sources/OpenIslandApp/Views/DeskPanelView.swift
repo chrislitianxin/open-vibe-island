@@ -19,6 +19,11 @@ struct DeskPanelView: View {
     var onOpen: (URL) -> Void
     /// A reply and the Claude Desktop session it answers.
     var onReply: (String, String) -> Void = { _, _ in }
+    var showsProjects = false
+    var onShowProjects: (Bool) -> Void = { _ in }
+
+    /// Height of `header(now:)` before text growth.
+    static var headerHeight: CGFloat { 32 + IslandTextScale.lineGrowth }
 
     @State private var showsAllItems = false
 
@@ -27,8 +32,12 @@ struct DeskPanelView: View {
             VStack(spacing: 0) {
                 header(now: context.date)
                 ScrollView(.vertical) {
-                    content(now: context.date)
-                        .padding(.bottom, 8)
+                    if showsProjects {
+                        ProjectsTimelineView(store: store, lang: lang, sideInset: sideInset, onOpen: onOpen)
+                    } else {
+                        content(now: context.date)
+                            .padding(.bottom, 8)
+                    }
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize)
@@ -60,9 +69,31 @@ struct DeskPanelView: View {
                     .controlSize(.mini)
                     .tint(.white.opacity(0.6))
             }
+            viewSwitch
         }
         .padding(.horizontal, sideInset)
         .frame(height: 28)
+    }
+
+    private var viewSwitch: some View {
+        HStack(spacing: 2) {
+            viewSwitchButton(lang.t("desk.view.needsYou"), selected: !showsProjects) { onShowProjects(false) }
+            viewSwitchButton(lang.t("desk.view.projects"), selected: showsProjects) { onShowProjects(true) }
+        }
+        .padding(2)
+        .background(V6Palette.paper.opacity(0.06), in: Capsule())
+    }
+
+    private func viewSwitchButton(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11 + IslandTextScale.offset, weight: .semibold))
+                .foregroundStyle(V6Palette.paper.opacity(selected ? 0.9 : 0.5))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 2)
+                .background(V6Palette.paper.opacity(selected ? 0.12 : 0), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: - Content

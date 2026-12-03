@@ -25,6 +25,8 @@ struct HarnessLaunchConfigurationTests {
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "other"]).panelTab == nil)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "MyPRs"]).panelTab == .myPRs)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "reviews"]).panelTab == .reviews)
+        let projects = HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Projects"])
+        #expect(projects.panelTab == .desk && projects.showsDeskProjects)
     }
 
     @Test
