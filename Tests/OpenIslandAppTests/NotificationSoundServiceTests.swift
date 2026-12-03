@@ -36,4 +36,15 @@ struct NotificationSoundServiceTests {
         #expect(NotificationSoundService.sound(named: name, cue: .attention) != nil)
         #expect(NotificationSoundService.sound(named: name, cue: .done) != nil)
     }
+
+    @Test
+    func rabbitChimesAreListedAfterIslandAndResolveToPlayableSounds() {
+        let names = NotificationSoundService.rabbitSoundResources.map(\.key)
+        #expect(names == ["Rabbit Hop", "Rabbit Kalimba", "Rabbit Boing", "Rabbit Squeak"])
+        #expect(Array(NotificationSoundService.availableSounds().dropFirst().prefix(names.count)) == names)
+        for name in names {
+            #expect(NotificationSoundService.sound(named: name, cue: .attention) != nil)
+            #expect(NotificationSoundService.sound(named: name, cue: .done) != nil)
+        }
+    }
 }
