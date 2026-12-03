@@ -424,10 +424,6 @@ struct DeskPanelView: View {
     }
 
     /// A new Claude Code session that fixes the PR's failing checks.
-    static func fixChecksSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        fixChecksSessionURL(prURL: pr.url)
-    }
-
     static func fixChecksSessionURL(prURL: String) -> URL? {
         gitHubPullRequestURL(prURL).flatMap {
             claudeSessionURL(prompt: "Fix the failing checks on \($0) and push the fix to its branch. "
@@ -438,10 +434,6 @@ struct DeskPanelView: View {
     /// A new Claude Code session that resolves the PR's conflicts on its own branch.
     /// `/resolve-conflicts` ignores a PR argument and merges into whatever branch
     /// the session's folder has checked out, so the prompt names the steps.
-    static func resolveConflictSessionURL(for pr: DeskFile.PullRequest) -> URL? {
-        resolveConflictSessionURL(prURL: pr.url)
-    }
-
     static func resolveConflictSessionURL(prURL: String) -> URL? {
         gitHubPullRequestURL(prURL).flatMap {
             claudeSessionURL(prompt: "Resolve the merge conflicts on \($0): check out its head branch in its own "
@@ -804,7 +796,7 @@ struct DeskTabBadges: Equatable {
 
     init(_ desk: DeskFile) {
         self.desk = DeskPanelView.needsYouItems(desk).count
-        myPRs = desk.myPrs.filter { $0.stage == "fix" || $0.stage == "merge" }.count
+        myPRs = desk.myPrs.filter(MyPRsPanelView.needsYou).count
         reviews = desk.reviews.count
     }
 }

@@ -264,6 +264,7 @@
 "reviews.group.reviewing" = "Reviewing now";
 "reviews.group.notStarted" = "Not started";
 "reviews.running" = "Running";
+"desk.tabs.staleData" = "Showing the last good data. %@";
 "desk.updated" = "Updated %@";
 "desk.stale" = "stale";
 "desk.missing" = "No desk.json yet. desk.py writes it on its next run.";

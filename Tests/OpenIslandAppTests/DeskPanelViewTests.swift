@@ -186,7 +186,7 @@ struct DeskPanelViewTests {
     @Test
     func tabBadgesCountOnlyWhatNeedsYou() throws {
         let badges = DeskTabBadges(try Self.desk(Self.tabsFixture))
-        #expect(badges.myPRs == 2)
+        #expect(badges.myPRs == 3)
         #expect(badges.reviews == 4)
         #expect(badges.desk == 6)
     }
@@ -198,14 +198,15 @@ struct DeskPanelViewTests {
         #expect(columns[.merge]?.first?.action?.verb == .merge)
         #expect(columns[.fix]?.first?.action?.verb == .fix)
         #expect(columns[.draft]?.first?.action == nil)
-        #expect(columns[.waiting]?.first?.action == nil)
+        #expect(columns[.waiting]?.first?.action?.verb == .open)
         #expect(columns[.merged]?.map(\.title) == ["Done"])
         #expect(columns.values.flatMap { $0 }.contains { $0.title == "Odd" } == false)
     }
 
     @Test
     func reviewsGroupByWhereYourReviewStands() throws {
-        let groups = ReviewsPanelView.groups(try Self.desk(Self.tabsFixture).reviews)
+        let desk = try Self.desk(Self.tabsFixture)
+        let groups = ReviewsPanelView.groups(desk.reviews, openSessions: ReviewsPanelView.openSessions(desk))
         #expect(groups[.ready]?.map(\.ref) == ["w#12"])
         #expect(groups[.reviewing]?.map(\.ref) == ["w#13"])
         #expect(groups[.notStarted]?.map(\.ref) == ["w#15", "w#14"])
@@ -213,8 +214,40 @@ struct DeskPanelViewTests {
         #expect(ReviewsPanelView.waitFraction(hours: 96) == 1)
         #expect(ReviewsPanelView.waitFraction(hours: .nan) == 0)
         #expect(ReviewsPanelView.median([1, 9, 3]) == 3)
+        #expect(ReviewsPanelView.median([1, 9, 3, 5]) == 4)
         #expect(ReviewsPanelView.initials("a-b") == "AB")
         #expect(ReviewsPanelView.initials(nil) == "?")
+    }
+
+    @Test
+    func aReviewIsReadyOnlyWhileItsQuestionIsOpen() throws {
+        let desk = try Self.desk(Self.tabsFixture)
+        let stale = ReviewsPanelView.groups(desk.reviews, openSessions: [])
+        #expect(stale[.ready] == nil)
+        #expect(stale[.notStarted]?.map(\.ref).contains("w#12") == true)
+    }
+
+    @Test
+    func choicesDropEmptiesAndKeepThree() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "questions": [{"hours": 1, "question": "Q?", "sessionId": "local_00000000-0000-4000-8000-000000000001", "choices": ["A", "", "B", "C", "D"]}]}
+        """#)
+        #expect(DeskPanelView.needsYouItems(desk)[0].choices == ["A", "B", "C"])
+        let plain = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [{"hours": 1, "question": "Q?", "sessionId": "local_00000000-0000-4000-8000-000000000001"}]}"#)
+        #expect(DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil)
+            > DeskPanelView.estimatedHeight(for: .loaded(plain), producerError: nil))
+    }
+
+    @Test
+    func aPullRequestWithNoReviewerNeedsYouAndOpens() throws {
+        let desk = try Self.desk(Self.tabsFixture)
+        let waiting = MyPRsPanelView.columns(desk)[.waiting]?.first
+        #expect(waiting?.needsYou == true)
+        #expect(waiting?.action?.verb == .open)
+        #expect(DeskTabBadges(desk).myPRs == 3)
+        let fixWithoutAction = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "myPrs": [{"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Broken", "stage": "fix"}]}"#)
+        #expect(MyPRsPanelView.columns(fixWithoutAction)[.fix]?.first?.action == nil)
     }
 
     @Test

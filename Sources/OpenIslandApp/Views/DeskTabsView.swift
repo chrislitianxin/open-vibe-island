@@ -13,6 +13,11 @@ struct MyPRsPanelView: View {
         var needsYou: Bool { self == .fix || self == .merge }
     }
 
+    /// Fix and Merge PRs need you, and so does a PR nobody has been asked to review.
+    nonisolated static func needsYou(_ pr: DeskFile.MyPullRequest) -> Bool {
+        Stage(rawValue: pr.stage)?.needsYou == true || pr.action == "Request review"
+    }
+
     var store: DeskStore
     var lang: LanguageManager
     var sideInset: CGFloat
@@ -22,14 +27,14 @@ struct MyPRsPanelView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            if let desk = store.desk {
-                content(desk)
-                    .padding(.bottom, 10)
+            if case let .loaded(desk) = store.result {
+                VStack(alignment: .leading, spacing: 0) {
+                    DeskTabNotice(store: store, desk: desk, lang: lang, sideInset: sideInset)
+                    content(desk)
+                }
+                .padding(.bottom, 10)
             } else {
-                Text(lang.t("desk.missing"))
-                    .font(.system(size: 13 + offset))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .padding(sideInset)
+                DeskTabNotice(store: store, desk: nil, lang: lang, sideInset: sideInset)
             }
         }
         .scrollIndicators(.hidden)
@@ -38,9 +43,10 @@ struct MyPRsPanelView: View {
     }
 
     private func content(_ desk: DeskFile) -> some View {
+        Self.noReviewerLabel = lang.t("desk.reason.requestReview")
         let groups = Self.columns(desk)
         let open = desk.myPrs.count
-        let needsYou = groups[.fix, default: []].count + groups[.merge, default: []].count
+        let needsYou = desk.myPrs.filter(Self.needsYou).count
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(lang.t("myprs.open", open))
@@ -120,7 +126,7 @@ struct MyPRsPanelView: View {
                 Spacer(minLength: 4)
                 if let action = card.action, action.verb.startsSession == false || DeskPanelView.canStartClaudeSessions {
                     Button { onOpen(action.url) } label: {
-                        Text(lang.t(action.verb == .merge ? "desk.pr.merge" : "desk.verb.fix"))
+                        Text(lang.t(action.verb == .merge ? "desk.pr.merge" : action.verb == .open ? "desk.verb.open" : "desk.verb.fix"))
                             .font(.system(size: 11.5 + offset, weight: .medium))
                             .foregroundStyle(V6Palette.paper)
                             .padding(.horizontal, 8)
@@ -133,12 +139,12 @@ struct MyPRsPanelView: View {
         }
         .padding(9)
         .background(
-            stage.needsYou ? IslandDesignPalette.Status.waitingForAnswer.opacity(0.07) : V6Palette.paper.opacity(stage == .merged ? 0 : 0.05),
+            card.needsYou ? IslandDesignPalette.Status.waitingForAnswer.opacity(0.07) : V6Palette.paper.opacity(stage == .merged ? 0 : 0.05),
             in: RoundedRectangle(cornerRadius: 9, style: .continuous)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .stroke(stage.needsYou ? IslandDesignPalette.Status.waitingForAnswer.opacity(0.3) : V6Palette.paper.opacity(0.08), lineWidth: 1)
+                .stroke(card.needsYou ? IslandDesignPalette.Status.waitingForAnswer.opacity(0.3) : V6Palette.paper.opacity(0.08), lineWidth: 1)
         )
         .contentShape(Rectangle())
         .onTapGesture { if let url = card.url { onOpen(url) } }
@@ -150,6 +156,7 @@ struct MyPRsPanelView: View {
         var detail: String
         var url: URL?
         var action: DeskItem.Action?
+        var needsYou = false
     }
 
     static func tint(_ stage: Stage) -> Color {
@@ -163,20 +170,24 @@ struct MyPRsPanelView: View {
     }
 
     /// Cards per column. Open PRs keep `desk.py`'s order; Fix and Merge cards carry their button.
+    /// Set by the view from the app language before `columns` runs.
+    nonisolated(unsafe) static var noReviewerLabel = "no reviewer yet"
+
     static func columns(_ desk: DeskFile) -> [Stage: [Card]] {
         var groups: [Stage: [Card]] = [:]
         for pr in desk.myPrs {
             guard let stage = Stage(rawValue: pr.stage) else { continue }
-            let action = stage.needsYou
+            let needsYou = needsYou(pr)
+            let action = needsYou
                 ? DeskPanelView.pullRequestPrimary(DeskItem.PullRequestAction(rawAction: pr.action ?? ""), url: pr.url)
                 : nil
             let detail = DeskPanelView.joined([
                 pr.ref,
-                pr.age.map { DeskPanelView.compactAge(hours: $0 * 24) },
+                pr.action == "Request review" ? noReviewerLabel : pr.age.map { DeskPanelView.compactAge(hours: $0 * 24) },
             ])
             groups[stage, default: []].append(
                 Card(id: pr.url, title: pr.title, detail: detail, url: URL(string: pr.url),
-                     action: action?.verb == .open ? nil : action)
+                     action: stage.needsYou && action?.verb == .open ? nil : action, needsYou: needsYou)
             )
         }
         groups[.merged] = desk.merged.map {
@@ -190,7 +201,7 @@ struct MyPRsPanelView: View {
         guard case let .loaded(desk) = result else { return 80 }
         let tallest = columns(desk).values.map { min($0.count, cardsPerColumn) }.max() ?? 0
         let more = columns(desk).values.contains { $0.count > cardsPerColumn } ? 22 + line : 0
-        let body = 60 + 2 * line + 34 + line + CGFloat(tallest) * (78 + 3 * line) + more + 24
+        let body = 60 + 2 * line + 34 + line + CGFloat(tallest) * (78 + 3 * line) + more + 24 + noticeHeight(desk)
         return min(body, maxHeight)
     }
 }
@@ -213,14 +224,14 @@ struct ReviewsPanelView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            if let desk = store.desk {
-                content(desk)
-                    .padding(.bottom, 10)
+            if case let .loaded(desk) = store.result {
+                VStack(alignment: .leading, spacing: 0) {
+                    DeskTabNotice(store: store, desk: desk, lang: lang, sideInset: sideInset)
+                    content(desk)
+                }
+                .padding(.bottom, 10)
             } else {
-                Text(lang.t("desk.missing"))
-                    .font(.system(size: 13 + offset))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .padding(sideInset)
+                DeskTabNotice(store: store, desk: nil, lang: lang, sideInset: sideInset)
             }
         }
         .scrollIndicators(.hidden)
@@ -229,7 +240,8 @@ struct ReviewsPanelView: View {
     }
 
     private func content(_ desk: DeskFile) -> some View {
-        let groups = Self.groups(desk.reviews)
+        let open = Self.openSessions(desk)
+        let groups = Self.groups(desk.reviews, openSessions: open)
         let ages = desk.reviews.compactMap { $0.age.map { $0 * 24 } }
         return VStack(alignment: .leading, spacing: 4) {
             Text(lang.t("reviews.waiting", desk.reviews.count))
@@ -248,7 +260,8 @@ struct ReviewsPanelView: View {
                 if !reviews.isEmpty {
                     groupHeader(group, count: reviews.count)
                     ForEach(reviews, id: \.url) { review in
-                        row(review, group: group, isFirst: group == .ready && review.url == reviews.first?.url)
+                        row(review, group: group, choices: Self.readyChoices(review, openSessions: open) ?? [],
+                            isFirst: group == .ready && review.url == reviews.first?.url)
                     }
                 }
             }
@@ -274,7 +287,7 @@ struct ReviewsPanelView: View {
         .padding(.top, 10)
     }
 
-    private func row(_ review: DeskFile.Review, group: Group, isFirst: Bool) -> some View {
+    private func row(_ review: DeskFile.Review, group: Group, choices: [String], isFirst: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Text(Self.initials(review.author))
                 .font(.system(size: 11 + offset, weight: .semibold))
@@ -291,9 +304,8 @@ struct ReviewsPanelView: View {
                     .font(.system(size: 11.5 + offset))
                     .foregroundStyle(V6Palette.paper.opacity(0.6))
                     .lineLimit(1)
-                if group == .ready, let session = review.session, let sessionId = session.sessionId,
-                   let choices = session.choices, !choices.isEmpty {
-                    DeskChoiceButtons(choices: Array(choices.prefix(3)), emphasizeFirst: isFirst) { onReply($0, sessionId) }
+                if group == .ready, let sessionId = review.session?.sessionId, !choices.isEmpty {
+                    DeskChoiceButtons(choices: choices, emphasizeFirst: isFirst) { onReply($0, sessionId) }
                         .padding(.top, 6)
                 }
             }
@@ -336,10 +348,21 @@ struct ReviewsPanelView: View {
         .padding(.top, 8)
     }
 
-    static func groups(_ reviews: [DeskFile.Review]) -> [Group: [DeskFile.Review]] {
+    /// A review is ready only while its session's question is still open in this desk.json.
+    static func readyChoices(_ review: DeskFile.Review, openSessions: Set<String>) -> [String]? {
+        guard let session = review.session, let id = session.sessionId, openSessions.contains(id) else { return nil }
+        return Array((session.choices ?? []).filter { !$0.isEmpty }.prefix(3))
+    }
+
+    static func openSessions(_ desk: DeskFile) -> Set<String> {
+        Set(desk.questions.compactMap(\.sessionId))
+    }
+
+    static func groups(_ reviews: [DeskFile.Review], openSessions: Set<String>) -> [Group: [DeskFile.Review]] {
         var groups: [Group: [DeskFile.Review]] = [:]
         for review in reviews {
-            let group: Group = review.session != nil ? .ready : review.running == true ? .reviewing : .notStarted
+            let group: Group = readyChoices(review, openSessions: openSessions) != nil
+                ? .ready : review.running == true ? .reviewing : .notStarted
             groups[group, default: []].append(review)
         }
         groups[.notStarted]?.sort { ($0.age ?? 0) > ($1.age ?? 0) }
@@ -368,12 +391,51 @@ struct ReviewsPanelView: View {
     static func estimatedHeight(for result: DeskLoadResult) -> CGFloat {
         let line = IslandTextScale.lineGrowth
         guard case let .loaded(desk) = result else { return 80 }
-        let groups = groups(desk.reviews)
-        var body: CGFloat = 50 + 2 * line
+        let open = openSessions(desk)
+        let groups = groups(desk.reviews, openSessions: open)
+        var body: CGFloat = 50 + 2 * line + noticeHeight(desk)
         for (group, reviews) in groups where !reviews.isEmpty {
             body += 32 + line + CGFloat(reviews.count) * (50 + 2 * line)
-            if group == .ready { body += CGFloat(reviews.count) * (30 + line) }
+            if group == .ready {
+                body += CGFloat(reviews.filter { readyChoices($0, openSessions: open)?.isEmpty == false }.count) * (30 + line)
+            }
         }
         return min(body + 16, maxHeight)
     }
+}
+
+/// The load problem, producer error or stale-data notice the Desk shows, for the My PRs and Reviews tabs.
+struct DeskTabNotice: View {
+    var store: DeskStore
+    var desk: DeskFile?
+    var lang: LanguageManager
+    var sideInset: CGFloat
+
+    var body: some View {
+        if let text = Self.text(result: store.result, producerError: store.lastProducerError, lang: lang) {
+            Text(text)
+                .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
+                .foregroundStyle(desk == nil ? V6Palette.paper.opacity(0.6) : IslandDesignPalette.Status.waitingForApproval)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, sideInset)
+                .padding(.top, 10)
+        }
+    }
+
+    static func text(result: DeskLoadResult, producerError: String?, lang: LanguageManager) -> String? {
+        switch result {
+        case .missing: return lang.t("desk.missing")
+        case let .unsupportedSchema(schema): return lang.t("desk.unsupportedSchema", schema)
+        case let .unreadable(reason): return lang.t("desk.unreadable", reason)
+        case let .loaded(desk):
+            let errors = desk.errors + (producerError.map { [$0] } ?? [])
+            return errors.isEmpty ? nil : lang.t("desk.tabs.staleData", errors.joined(separator: " · "))
+        }
+    }
+}
+
+/// Space a tab reserves for the producer-error notice.
+func noticeHeight(_ desk: DeskFile) -> CGFloat {
+    desk.errors.isEmpty ? 0 : 40 + 2 * IslandTextScale.lineGrowth
 }

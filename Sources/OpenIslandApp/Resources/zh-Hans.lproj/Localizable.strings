@@ -264,6 +264,7 @@
 "reviews.group.reviewing" = "正在审查";
 "reviews.group.notStarted" = "未开始";
 "reviews.running" = "运行中";
+"desk.tabs.staleData" = "显示上次成功的数据。%@";
 "desk.updated" = "更新于 %@";
 "desk.stale" = "已过期";
 "desk.missing" = "还没有 desk.json。desk.py 下次运行时会生成。";
