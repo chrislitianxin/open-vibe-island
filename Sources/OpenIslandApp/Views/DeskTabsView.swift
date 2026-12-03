@@ -351,7 +351,7 @@ struct ReviewsPanelView: View {
     /// A review is ready only while its session's question is still open in this desk.json.
     static func readyChoices(_ review: DeskFile.Review, openSessions: Set<String>) -> [String]? {
         guard let session = review.session, let id = session.sessionId, openSessions.contains(id) else { return nil }
-        return Array((session.choices ?? []).filter { !$0.isEmpty }.prefix(3))
+        return DeskPanelView.replyChoices(session.choices)
     }
 
     static func openSessions(_ desk: DeskFile) -> Set<String> {

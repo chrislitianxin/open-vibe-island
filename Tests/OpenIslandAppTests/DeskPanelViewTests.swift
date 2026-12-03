@@ -288,6 +288,15 @@ struct DeskPanelViewTests {
     }
 
     @Test
+    func replyChoicesDropTheRecommendedTag() {
+        #expect(DeskPanelView.replyChoices(["Approve + post (Recommended)", "Post only", " ", "Neither", "Extra"])
+            == ["Approve + post", "Post only", "Neither"])
+        #expect(DeskPanelView.replyChoices(["Keep (recommended)"]) == ["Keep"])
+        #expect(DeskPanelView.replyChoices(["Recommended setting"]) == ["Recommended setting"])
+        #expect(DeskPanelView.replyChoices(nil).isEmpty)
+    }
+
+    @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))
         for result in [DeskLoadResult.missing, .unreadable("bad"), .unsupportedSchema(2), loaded] {

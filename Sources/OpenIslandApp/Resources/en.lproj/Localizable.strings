@@ -269,6 +269,7 @@
 "desk.view.projects" = "Projects";
 "timeline.title" = "%lld projects this week";
 "timeline.summary" = "%lld merged · %lld open · %lld agents running";
+"timeline.summaryOneAgent" = "%lld merged · %lld open · %lld agent running";
 "timeline.legend.merged" = "Merged";
 "timeline.legend.open" = "Open since";
 "timeline.legend.needsYou" = "Needs you";

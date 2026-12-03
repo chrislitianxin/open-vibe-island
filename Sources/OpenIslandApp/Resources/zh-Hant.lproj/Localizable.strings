@@ -268,6 +268,7 @@
 "desk.view.projects" = "專案";
 "timeline.title" = "本週 %lld 個專案";
 "timeline.summary" = "已合併 %lld · 進行中 %lld · %lld 個代理執行中";
+"timeline.summaryOneAgent" = "已合併 %lld · 進行中 %lld · %lld 個代理執行中";
 "timeline.legend.merged" = "已合併";
 "timeline.legend.open" = "開啟至今";
 "timeline.legend.needsYou" = "需要你處理";

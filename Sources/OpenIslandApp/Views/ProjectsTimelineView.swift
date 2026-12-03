@@ -65,7 +65,7 @@ struct ProjectsTimelineView: View {
                 Text(lang.t("timeline.title", lanes.filter { !$0.isOther }.count))
                     .font(.system(size: 13.5 + offset, weight: .semibold))
                     .foregroundStyle(V6Palette.paper)
-                Text(lang.t("timeline.summary", merged, open, running))
+                Text(lang.t(running == 1 ? "timeline.summaryOneAgent" : "timeline.summary", merged, open, running))
                     .font(.system(size: 11.5 + offset))
                     .foregroundStyle(V6Palette.paper.opacity(0.6))
                 Spacer(minLength: 8)
