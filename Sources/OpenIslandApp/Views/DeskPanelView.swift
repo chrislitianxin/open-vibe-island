@@ -32,8 +32,11 @@ struct DeskPanelView: View {
             VStack(spacing: 0) {
                 header(now: context.date)
                 ScrollView(.vertical) {
-                    if showsProjects {
-                        ProjectsTimelineView(store: store, lang: lang, sideInset: sideInset, onOpen: onOpen)
+                    if showsProjects, case let .loaded(desk) = store.result {
+                        VStack(alignment: .leading, spacing: 0) {
+                            errorsBox(desk.errors + (store.lastProducerError.map { [$0] } ?? []))
+                            ProjectsTimelineView(store: store, lang: lang, sideInset: sideInset, onOpen: onOpen)
+                        }
                     } else {
                         content(now: context.date)
                             .padding(.bottom, 8)
@@ -399,11 +402,21 @@ struct DeskPanelView: View {
 
     // MARK: - Helpers
 
+    /// Height of the Projects view: the timeline, or the load notice when the file did not load.
+    static func projectsHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
+        guard case let .loaded(desk) = result else {
+            return estimatedHeight(for: result, producerError: producerError)
+        }
+        let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
+        let errors = errorCount > 0 ? 14 + CGFloat(errorCount) * (36 + 2 * IslandTextScale.lineGrowth) : 0
+        return headerHeight + min(errors + ProjectsTimelineView.estimatedHeight(for: result), maxHeight)
+    }
+
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. Matches the paddings above; the list scrolls past `maxHeight`.
     static func estimatedHeight(for result: DeskLoadResult, producerError: String?) -> CGFloat {
         let line = IslandTextScale.lineGrowth
-        let header: CGFloat = 32 + line
+        let header = headerHeight
         let producerErrorHeight: CGFloat = producerError == nil ? 0 : 50
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }

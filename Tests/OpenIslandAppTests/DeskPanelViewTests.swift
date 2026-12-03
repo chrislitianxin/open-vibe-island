@@ -279,6 +279,15 @@ struct DeskPanelViewTests {
     }
 
     @Test
+    func projectsViewReservesRoomForErrorsAndLoadNotices() throws {
+        let desk = try Self.desk(#"{"schema": 1, "at": "2026-12-08T12:00:00Z", "projects": [{"id": "g1", "name": "P", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1}]}"#)
+        let clean = DeskPanelView.projectsHeight(for: .loaded(desk), producerError: nil)
+        #expect(DeskPanelView.projectsHeight(for: .loaded(desk), producerError: "gh failed") > clean)
+        #expect(DeskPanelView.projectsHeight(for: .missing, producerError: nil)
+            == DeskPanelView.estimatedHeight(for: .missing, producerError: nil))
+    }
+
+    @Test
     func producerErrorAddsHeightInEveryState() {
         let loaded = DeskFileLoader.decode(Data(#"{"schema": 1, "at": "2026-12-01T05:18:06Z"}"#.utf8))
         for result in [DeskLoadResult.missing, .unreadable("bad"), .unsupportedSchema(2), loaded] {

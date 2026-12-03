@@ -9,6 +9,9 @@ struct ProjectsTimelineView: View {
     static let days = 7
     static let barsPerLane = 4
     static let nameColumnWidth: CGFloat = 210
+    static let window = TimeInterval(days * 86_400)
+    /// Dots on the top row, then one 8 pt row per bar.
+    static let trackHeight: CGFloat = 14 + CGFloat(barsPerLane) * 8 + 2
 
     struct Mark: Equatable {
         var title: String
@@ -153,7 +156,7 @@ struct ProjectsTimelineView: View {
                 }
                 .frame(width: width, alignment: .topLeading)
             }
-            .frame(height: 14 + CGFloat(Self.barsPerLane) * 8 + 2)
+            .frame(height: Self.trackHeight)
             .background(alignment: .trailing) {
                 Rectangle().fill(V6Palette.paper.opacity(0.35)).frame(width: 1)
             }
@@ -168,7 +171,6 @@ struct ProjectsTimelineView: View {
     // MARK: - Model
 
     static func lanes(_ desk: DeskFile, now: Date) -> [Lane] {
-        let window = TimeInterval(days * 86_400)
         let start = now.addingTimeInterval(-window)
         func position(_ date: Date) -> Double { min(1, max(0, date.timeIntervalSince(start) / window)) }
 
@@ -217,7 +219,6 @@ struct ProjectsTimelineView: View {
 
     /// Midnight of each day in the window, as positions with short weekday names.
     static func dayStarts(now: Date, calendar: Calendar = .current) -> [DayStart] {
-        let window = TimeInterval(days * 86_400)
         let start = now.addingTimeInterval(-window)
         let formatter = DateFormatter()
         formatter.calendar = calendar
@@ -237,7 +238,7 @@ struct ProjectsTimelineView: View {
     static func estimatedHeight(for result: DeskLoadResult, now: Date = .now) -> CGFloat {
         let line = IslandTextScale.lineGrowth
         guard case let .loaded(desk) = result else { return 80 }
-        let laneHeight = 14 + CGFloat(barsPerLane) * 8 + 2 + 12
+        let laneHeight = trackHeight + 12
         return 70 + 2 * line + CGFloat(lanes(desk, now: now).count) * (laneHeight + line)
     }
 }
