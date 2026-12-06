@@ -334,13 +334,6 @@ final class AppModel {
             refreshOverlayPlacementIfVisible()
         }
     }
-    /// The Desk tab shows the Projects timeline instead of the Needs you list.
-    var deskShowsProjects = false {
-        didSet {
-            guard deskShowsProjects != oldValue else { return }
-            refreshOverlayPlacementIfVisible()
-        }
-    }
     let desk = DeskStore()
 
     /// The Desk tab never takes over a panel a notification opened.

@@ -36,7 +36,7 @@ The smoke path is intentionally aimed at the repository executable, not `~/Appli
 - `OPEN_ISLAND_HARNESS_CAPTURE_DELAY_SECONDS` controls when artifact capture runs after launch
 - `OPEN_ISLAND_HARNESS_INTERACTIVE=1` enables pointer interaction for manual harness runs
 - `OPEN_ISLAND_HARNESS_AUTO_EXIT_SECONDS` terminates the app automatically after the selected duration
-- `OPEN_ISLAND_HARNESS_PANEL_TAB=sessions|desk|projects|myprs|reviews` picks the opened panel's tab; the Desk tab also needs `-feature.deskTab.enabled YES` on the command line
+- `OPEN_ISLAND_HARNESS_PANEL_TAB=sessions|desk|drafts|week` picks the opened panel's tab; the Desk tab also needs `-feature.deskTab.enabled YES` on the command line
 - `OPEN_ISLAND_HARNESS_ARTIFACT_DIR` selects the output directory for `report.json`, `timeline.json`, `runtime.log`, PNG captures, and `.ax.json` accessibility snapshots
 
 The default smoke path writes artifacts under `output/harness/`.

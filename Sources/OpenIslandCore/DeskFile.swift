@@ -28,6 +28,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var running: Int
         public var idle: Int
         public var prs: PullRequestCounts?
+        /// Place in this cycle's ranking, 0 first; nil for a project that is not ranked.
+        public var rank: Int?
     }
 
     /// Your PRs from the project's sessions: merged in the last 7 days, open with an
@@ -83,6 +85,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var ci: String?
         public var requested: Int?
         public var project: String?
+        /// A draft whose promote summary is written.
+        public var promote: Bool?
     }
 
     public struct MergedPullRequest: Codable, Equatable, Sendable {

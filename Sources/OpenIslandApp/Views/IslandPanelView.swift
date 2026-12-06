@@ -465,8 +465,8 @@ struct IslandPanelView: View {
         return HStack(spacing: 2) {
             panelTabButton(.sessions, title: lang.t("island.panelTab.sessions"), badge: 0)
             panelTabButton(.desk, title: lang.t("island.panelTab.desk"), badge: badges.desk)
-            panelTabButton(.myPRs, title: lang.t("island.panelTab.myPRs"), badge: badges.myPRs)
-            panelTabButton(.reviews, title: lang.t("island.panelTab.reviews"), badge: badges.reviews)
+            panelTabButton(.drafts, title: lang.t("island.panelTab.drafts"), badge: badges.drafts)
+            panelTabButton(.week, title: lang.t("island.panelTab.week"), badge: 0)
         }
         .padding(2)
         .background(.white.opacity(0.06), in: Capsule())
@@ -498,20 +498,19 @@ struct IslandPanelView: View {
             VStack(spacing: 0) {
                 panelTabSwitch
                 switch model.islandPanelTab {
-                case .myPRs:
-                    MyPRsPanelView(
+                case .drafts:
+                    DeskDraftsView(
                         store: model.desk,
                         lang: lang,
                         sideInset: sessionListSideInset,
                         onOpen: { model.openDeskLink($0) }
                     )
-                case .reviews:
-                    ReviewsPanelView(
+                case .week:
+                    DeskWeekView(
                         store: model.desk,
                         lang: lang,
                         sideInset: sessionListSideInset,
-                        onOpen: { model.openDeskLink($0) },
-                        onReply: { model.sendDeskReply($0, toDesktopSession: $1) }
+                        onOpen: { model.openDeskLink($0) }
                     )
                 case .desk, .sessions:
                     DeskPanelView(
@@ -520,8 +519,7 @@ struct IslandPanelView: View {
                         sideInset: sessionListSideInset,
                         onOpen: { model.openDeskLink($0) },
                         onReply: { model.sendDeskReply($0, toDesktopSession: $1) },
-                        showsProjects: model.deskShowsProjects,
-                        onShowProjects: { model.deskShowsProjects = $0 }
+                        onShowTab: { model.islandPanelTab = $0 }
                     )
                 }
             }
