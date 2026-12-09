@@ -248,17 +248,6 @@
 "island.panelTab.desk" = "Desk";
 "desk.menu.openSession" = "Open session";
 "desk.tabs.staleData" = "Showing the last good data. %@";
-"timeline.title" = "%lld projects this week";
-"timeline.summary" = "%lld merged · %lld open · %lld agents running";
-"timeline.summaryOneAgent" = "%lld merged · %lld open · %lld agent running";
-"timeline.legend.merged" = "Merged";
-"timeline.legend.open" = "Open since";
-"timeline.legend.needsYou" = "Needs you";
-"timeline.legend.running" = "Agent running";
-"timeline.now" = "Now";
-"timeline.other" = "Not in a project";
-"timeline.lane" = "%lld merged · %lld open";
-"timeline.runningHelp" = "%lld agents running";
 "desk.updated" = "Updated %@";
 "desk.stale" = "stale";
 "desk.missing" = "No desk.json yet. desk.py writes it on its next run.";
@@ -271,7 +260,6 @@
 "desk.section.waiting" = "Waiting on you";
 "desk.section.prs" = "Your PRs";
 "desk.section.reviews" = "Reviews owed";
-"desk.section.projects" = "Projects";
 "desk.reviews.more" = "%lld more";
 "desk.review.start" = "Review";
 "desk.pr.merge" = "Merge";
@@ -281,7 +269,6 @@
 "desk.project.running" = "running";
 "desk.project.idle" = "idle";
 "desk.project.prs" = "%lld merged · %lld open";
-"desk.project.needsYou" = "%lld need you";
 "settings.lab.deskTab" = "Desk tab";
 "settings.lab.deskTabDesc" = "Adds a Desk tab to the opened island. It reads ~/.claude/agent-desk/desk.json and runs desk.py every 10 minutes.";
 "desk.verb.answer" = "Answer";
@@ -311,7 +298,7 @@
 "desk.rail.title" = "Projects";
 "desk.rail.all" = "All work";
 "desk.rail.ranked" = "Ranked this cycle";
-"desk.rail.unranked" = "Parked";
+"desk.rail.unranked" = "Other projects";
 "desk.rail.legend" = "Each bar is that project's PRs";
 "desk.rail.legend.merged" = "merged";
 "desk.rail.legend.open" = "other open";
@@ -366,3 +353,7 @@
 "week.copied" = "Copied";
 "desk.showAll" = "Show all %lld";
 "desk.showFewer" = "Show fewer";
+"desk.q.noProject" = "Not in a project";
+"desk.review.running" = "Reviewing";
+"desk.sort.ranked.short" = "By project";
+"desk.sort.oldest.short" = "Oldest";

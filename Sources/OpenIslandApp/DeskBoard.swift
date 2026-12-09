@@ -4,7 +4,7 @@ import OpenIslandCore
 /// The unified Desk's columns, derived from `desk.json`, the project filter and the sort.
 struct DeskBoard: Equatable {
     enum Sort: String, CaseIterable {
-        /// Ranked projects in rank order, then the rest; oldest first inside each.
+        /// Projects in the rail's order, then questions in no project; oldest first inside each.
         case rankedOldest
         case oldest
     }
@@ -36,13 +36,46 @@ struct DeskBoard: Equatable {
     /// The project the columns are filtered to; nil when the filter names no project in the file.
     var filter: String?
 
+    struct QuestionGroup: Identifiable, Equatable {
+        var project: String?
+        var items: [DeskItem]
+        var id: String { project.map { "p:" + $0 } ?? "none" }
+    }
+
+    /// Questions as runs of one project, in the order `questions` has them.
+    func questionGroups(limit: Int? = nil) -> [QuestionGroup] {
+        var groups: [QuestionGroup] = []
+        for item in limit.map({ Array(questions.prefix($0)) }) ?? questions {
+            if let last = groups.indices.last, groups[last].project == item.project {
+                groups[last].items.append(item)
+            } else {
+                groups.append(QuestionGroup(project: item.project, items: [item]))
+            }
+        }
+        return groups
+    }
+
     var ranked: [ProjectRow] { projects.filter { $0.rank != nil } }
     var unranked: [ProjectRow] { projects.filter { $0.rank == nil } }
     var pullRequestCount: Int { merge.count + fix.count + other.count }
 
-    init(_ desk: DeskFile, filter: String? = nil, sort: Sort = .rankedOldest) {
+    init(
+        _ desk: DeskFile,
+        filter: String? = nil,
+        sort: Sort = .rankedOldest,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) {
         let items = DeskPanelView.needsYouItems(desk)
         total = items.count
+
+        // The file's own merged count reaches a day further back than the Week tab's seven
+        // calendar days, so count from the merged list when the file has one.
+        let days = DeskWeek.days(now: now, calendar: calendar)
+        var mergedThisWeek: [String: Int] = [:]
+        for pr in desk.merged where DeskWeek.dayIndex(of: pr, in: days, calendar: calendar) != nil {
+            if let project = pr.project { mergedThisWeek[project, default: 0] += 1 }
+        }
 
         var needs: [String: Int] = [:]
         for item in items where item.kind != .review {
@@ -53,7 +86,7 @@ struct DeskBoard: Equatable {
                 ProjectRow(
                     name: project.name,
                     rank: project.rank,
-                    merged: max(0, project.prs?.merged ?? 0),
+                    merged: desk.merged.isEmpty ? max(0, project.prs?.merged ?? 0) : mergedThisWeek[project.name] ?? 0,
                     open: max(0, project.prs?.open ?? 0),
                     needsYouPRs: max(0, min(project.prs?.needsYou ?? 0, project.prs?.open ?? 0)),
                     needs: needs[project.name] ?? 0,
@@ -76,13 +109,13 @@ struct DeskBoard: Equatable {
         self.filter = active
         let shown = active.map { name in items.filter { $0.kind == .review || $0.project == name } } ?? items
 
-        let rank = Dictionary(rows.compactMap { row in row.rank.map { (row.name, $0) } }, uniquingKeysWith: { first, _ in first })
+        let order = Dictionary(rows.enumerated().map { ($0.element.name, $0.offset) }, uniquingKeysWith: { first, _ in first })
         questions = shown.enumerated()
             .filter { $0.element.kind == .question }
             .sorted { lhs, rhs in
                 if sort == .rankedOldest {
-                    let l = lhs.element.project.flatMap { rank[$0] } ?? Int.max
-                    let r = rhs.element.project.flatMap { rank[$0] } ?? Int.max
+                    let l = lhs.element.project.flatMap { order[$0] } ?? Int.max
+                    let r = rhs.element.project.flatMap { order[$0] } ?? Int.max
                     if l != r { return l < r }
                 }
                 let l = lhs.element.ageHours ?? 0, r = rhs.element.ageHours ?? 0
@@ -119,7 +152,7 @@ enum DeskWeek {
         var name: String?
         /// One list per day, oldest day first.
         var days: [[DeskFile.MergedPullRequest]]
-        var id: String { name ?? "" }
+        var id: String { name.map { "p:" + $0 } ?? "none" }
         var count: Int { days.reduce(0) { $0 + $1.count } }
     }
 
@@ -173,7 +206,7 @@ enum DeskWeek {
     /// The week's merged PRs as text for a standup note, grouped by project.
     static func standupText(_ lanes: [Lane], unassigned: String) -> String {
         lanes.filter { $0.count > 0 }.map { lane in
-            let lines = lane.days.reversed().flatMap { $0 }.map { "- \($0.title) (\($0.ref))" }
+            let lines = lane.days.reversed().flatMap { $0 }.map { "- \($0.title.replacingOccurrences(of: "\n", with: " ")) (\($0.ref))" }
             return ([lane.name ?? unassigned] + lines).joined(separator: "\n")
         }.joined(separator: "\n\n")
     }

@@ -227,7 +227,7 @@ struct DeskWeekView: View {
 
     /// Lanes in the Desk rail's order. A project with no merge this week stays only when it is ranked.
     static func lanes(_ desk: DeskFile, now: Date, calendar: Calendar = .current) -> [DeskWeek.Lane] {
-        let projects = DeskBoard(desk).projects
+        let projects = DeskBoard(desk, now: now, calendar: calendar).projects
         let ranked = Set(projects.filter { $0.rank != nil }.map(\.name))
         return DeskWeek.lanes(desk.merged, order: projects.map(\.name), now: now, calendar: calendar)
             .filter { $0.count > 0 || $0.name.map(ranked.contains) == true }

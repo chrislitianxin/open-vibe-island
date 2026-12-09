@@ -239,7 +239,7 @@ struct DeskDraftsView: View {
     static func promoteSessionURL(prURL: String) -> URL? {
         guard let url = DeskPanelView.gitHubPullRequestURL(prURL) else { return nil }
         let parts = url.split(separator: "/")
-        guard parts.count >= 2, let number = parts.last else { return nil }
+        guard parts.count >= 3, let number = parts.last else { return nil }
         let repo = parts[parts.count - 3]
         return DeskPanelView.claudeSessionURL(
             prompt: "Promote the draft \(url). Read its promote summary at ~/.claude/agent-desk/promote/\(repo)-\(number).md, "

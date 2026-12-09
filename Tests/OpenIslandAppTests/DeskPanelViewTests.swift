@@ -228,9 +228,16 @@ struct DeskPanelViewTests {
                 {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Elsewhere", "mergedAt": "2026-12-08T10:00:00Z", "project": "Unlisted"}]}
     """#
 
+    private static func fixtureClock() throws -> (now: Date, calendar: Calendar) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        return (try #require(DeskFile.parseTimestamp("2026-12-08T12:00:00Z")), calendar)
+    }
+
     @Test
     func boardListsRankedProjectsFirstAndHidesEmptyOnes() throws {
-        let board = DeskBoard(try Self.desk(Self.boardFixture))
+        let clock = try Self.fixtureClock()
+        let board = DeskBoard(try Self.desk(Self.boardFixture), now: clock.now, calendar: clock.calendar)
         #expect(board.projects.map(\.name) == ["First", "Second", "Parked busy"])
         #expect(board.ranked.map(\.name) == ["First", "Second"])
         #expect(board.unranked.map(\.name) == ["Parked busy"])
@@ -239,13 +246,81 @@ struct DeskPanelViewTests {
         let second = try #require(board.projects.first { $0.name == "Second" })
         #expect(second.needsYouPRs == 3 && second.otherOpen == 0)
         let parked = try #require(board.projects.first { $0.name == "Parked busy" })
-        #expect(parked.merged == 1 && parked.otherOpen == 1 && parked.running == 1)
+        #expect(parked.merged == 0 && parked.otherOpen == 1 && parked.running == 1)
+        #expect(board.projects.first { $0.name == "First" }?.merged == 1)
+    }
+
+    @Test
+    func projectMergedCountFollowsTheWeekTabWhenTheFileListsMerges() throws {
+        let clock = try Self.fixtureClock()
+        let noList = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "a", "name": "P", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1, "prs": {"merged": 4, "open": 0, "needsYou": 0}}]}
+        """#)
+        #expect(DeskBoard(noList, now: clock.now, calendar: clock.calendar).projects.map(\.merged) == [4])
+        let listed = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "a", "name": "P", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1, "prs": {"merged": 4, "open": 1, "needsYou": 0}}],
+         "merged": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "In", "mergedAt": "2026-12-02T00:30:00Z", "project": "P"},
+                    {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Out", "mergedAt": "2026-12-01T23:30:00Z", "project": "P"}]}
+        """#)
+        let board = DeskBoard(listed, now: clock.now, calendar: clock.calendar)
+        #expect(board.projects.map(\.merged) == [1])
+        #expect(DeskWeek.counts(listed.merged, now: clock.now, calendar: clock.calendar).reduce(0, +) == 1)
+    }
+
+    @Test
+    func unrankedProjectsOrderByWhatNeedsYouAndEveryActionHasAGroup() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "a", "name": "Calm", "total": 1, "done": 0, "waiting": 0, "running": 1, "idle": 0},
+                      {"id": "b", "name": "Busy", "total": 1, "done": 0, "waiting": 1, "running": 0, "idle": 0}],
+         "questions": [{"hours": 1, "question": "Busy?", "project": "Busy"}],
+         "prs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Conflict", "action": "Resolve conflict"},
+                 {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Comments", "action": "Address review"},
+                 {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Ask", "action": "Request review"},
+                 {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Odd", "action": "Something new"}]}
+        """#)
+        let board = DeskBoard(desk)
+        #expect(board.projects.map(\.name) == ["Busy", "Calm"])
+        #expect(board.merge.isEmpty)
+        #expect(board.fix.map(\.title) == ["Conflict", "Comments"])
+        #expect(board.other.map(\.title) == ["Ask", "Odd"])
+        #expect(board.pullRequestCount == 4)
+    }
+
+    @Test
+    func questionsGroupByProjectOnlyInProjectOrder() throws {
+        let desk = try Self.desk(Self.boardFixture)
+        let board = DeskBoard(desk)
+        #expect(board.questionGroups().map(\.project) == ["First", "Second", "Parked busy", nil])
+        #expect(board.questionGroups().map(\.items.count) == [1, 1, 2, 1])
+        #expect(board.questionGroups(limit: 3).map(\.items.count) == [1, 1, 1])
+        #expect(Set(board.questionGroups().map(\.id)).count == 4)
+        #expect(DeskPanelView.groupsQuestions(board, sort: .rankedOldest))
+        #expect(!DeskPanelView.groupsQuestions(board, sort: .oldest))
+        #expect(!DeskPanelView.groupsQuestions(DeskBoard(desk, filter: "Second"), sort: .rankedOldest))
+        let loose = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [{"hours": 1, "question": "Q?"}]}"#)
+        #expect(!DeskPanelView.groupsQuestions(DeskBoard(loose), sort: .rankedOldest))
+    }
+
+    @Test
+    func aReviewAnAgentIsRunningOffersNoReviewButton() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "reviews": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Running", "running": true},
+                     {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Idle"}]}
+        """#)
+        let items = DeskPanelView.needsYouItems(desk)
+        #expect(items.map(\.reviewing) == [true, false])
+        #expect(items.map { $0.primary?.verb } == [nil, .review])
+        #expect(items[0].more.map(\.verb) == [.openOnGitHub])
     }
 
     @Test
     func questionsSortByProjectRankThenOldest() throws {
         let desk = try Self.desk(Self.boardFixture)
-        #expect(DeskBoard(desk).questions.map(\.title) == ["First?", "Second?", "Parked old?", "Loose?", "Parked new?"])
+        #expect(DeskBoard(desk).questions.map(\.title) == ["First?", "Second?", "Parked old?", "Parked new?", "Loose?"])
         #expect(DeskBoard(desk, sort: .oldest).questions.map(\.title) == ["Parked old?", "Loose?", "First?", "Second?", "Parked new?"])
         #expect(DeskBoard(desk).questions.first { $0.title == "Parked old?" }?.outward == true)
         #expect(DeskBoard(desk).questions.first { $0.title == "First?" }?.outward == false)
@@ -314,6 +389,11 @@ struct DeskPanelViewTests {
         #expect(DeskWeekView.lanes(desk, now: now, calendar: calendar).map(\.name) == ["First", "Second", "Unlisted", nil])
         #expect(DeskWeek.standupText(lanes, unassigned: "Other")
             == "First\n- Done (w#9)\n\nUnlisted\n- Elsewhere (w#6)\n\nOther\n- Loose (w#7)")
+        #expect(Set(lanes.map(\.id)).count == lanes.count)
+        var broken = desk.merged[0]
+        broken.title = "Two\nlines"
+        #expect(DeskWeek.standupText(DeskWeek.lanes([broken], order: [], now: now, calendar: calendar), unassigned: "Other")
+            == "First\n- Two lines (w#9)")
     }
 
     // MARK: - Drafts

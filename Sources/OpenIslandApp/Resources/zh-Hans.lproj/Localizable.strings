@@ -248,17 +248,6 @@
 "island.panelTab.desk" = "工作台";
 "desk.menu.openSession" = "打开会话";
 "desk.tabs.staleData" = "显示上次成功的数据。%@";
-"timeline.title" = "本周 %lld 个项目";
-"timeline.summary" = "已合并 %lld · 进行中 %lld · %lld 个代理运行中";
-"timeline.summaryOneAgent" = "已合并 %lld · 进行中 %lld · %lld 个代理运行中";
-"timeline.legend.merged" = "已合并";
-"timeline.legend.open" = "开启至今";
-"timeline.legend.needsYou" = "需要你处理";
-"timeline.legend.running" = "代理运行中";
-"timeline.now" = "现在";
-"timeline.other" = "未分组";
-"timeline.lane" = "已合并 %lld · 进行中 %lld";
-"timeline.runningHelp" = "%lld 个代理运行中";
 "desk.updated" = "更新于 %@";
 "desk.stale" = "已过期";
 "desk.missing" = "还没有 desk.json。desk.py 下次运行时会生成。";
@@ -271,7 +260,6 @@
 "desk.section.waiting" = "等你回复";
 "desk.section.prs" = "你的 PR";
 "desk.section.reviews" = "待审查";
-"desk.section.projects" = "项目";
 "desk.reviews.more" = "还有 %lld 个";
 "desk.review.start" = "审查";
 "desk.pr.merge" = "合并";
@@ -281,7 +269,6 @@
 "desk.project.running" = "运行中";
 "desk.project.idle" = "空闲";
 "desk.project.prs" = "已合并 %lld · 进行中 %lld";
-"desk.project.needsYou" = "%lld 个待你处理";
 "settings.lab.deskTab" = "工作台标签页";
 "settings.lab.deskTabDesc" = "在展开的灵动岛中添加工作台标签页。读取 ~/.claude/agent-desk/desk.json，每 10 分钟运行一次 desk.py。";
 "desk.verb.answer" = "回答";
@@ -311,7 +298,7 @@
 "desk.rail.title" = "项目";
 "desk.rail.all" = "全部工作";
 "desk.rail.ranked" = "本周期排序";
-"desk.rail.unranked" = "暂缓";
+"desk.rail.unranked" = "其他项目";
 "desk.rail.legend" = "每条代表该项目的 PR";
 "desk.rail.legend.merged" = "已合并";
 "desk.rail.legend.open" = "其他未合并";
@@ -366,3 +353,7 @@
 "week.copied" = "已复制";
 "desk.showAll" = "显示全部 %lld 个";
 "desk.showFewer" = "收起";
+"desk.q.noProject" = "未归入项目";
+"desk.review.running" = "审查中";
+"desk.sort.ranked.short" = "按项目";
+"desk.sort.oldest.short" = "最早";
