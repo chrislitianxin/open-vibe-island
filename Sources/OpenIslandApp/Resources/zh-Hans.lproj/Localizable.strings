@@ -314,7 +314,7 @@
 "desk.q.none" = "没有代理在等你。";
 "desk.q.noneInProject" = "%@ 中没有代理在等你。";
 "desk.q.outward" = "结果对他人可见";
-"desk.sort.ranked" = "按项目排序，最早优先";
+"desk.sort.ranked" = "按项目，最早优先";
 "desk.sort.oldest" = "最早优先";
 "desk.caughtUp.sessions" = "打开会话";
 "desk.caughtUp.promote" = "待提升的草稿";

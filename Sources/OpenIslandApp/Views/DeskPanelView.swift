@@ -63,7 +63,7 @@ struct DeskPanelView: View {
                     .padding(.bottom, 10)
             }
             // A filtered project that leaves the file must not filter again when it comes back.
-            .onChange(of: board.filter) { _, active in
+            .onChange(of: board.filter, initial: true) { _, active in
                 if active == nil { filter = nil }
             }
         } else {
@@ -83,9 +83,9 @@ struct DeskPanelView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .font(.system(size: 9.5 + offset))
-                        Text(error)
+                        Text(error.split(whereSeparator: \.isNewline).joined(separator: " "))
                             .lineLimit(1)
-                            .truncationMode(.tail)
+                            .truncationMode(.middle)
                     }
                     .font(.system(size: 11.5 + offset))
                     .foregroundStyle(IslandDesignPalette.Status.waitingForApproval.opacity(0.9))
@@ -659,7 +659,8 @@ struct DeskPanelView: View {
                 title: review.title,
                 meta: .review(ref: review.ref, author: review.author, hours: review.age.map { $0 * 24 }),
                 primary: review.running == true ? nil : reviewSessionURL(for: review).map { .init(verb: .review, url: $0) },
-                more: URL(string: review.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
+                more: (review.running == true ? reviewSessionURL(for: review).map { [DeskItem.Action(verb: .review, url: $0)] } ?? [] : [])
+                    + (URL(string: review.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? []),
                 openURL: URL(string: review.url),
                 reviewing: review.running == true
             )
@@ -942,7 +943,7 @@ struct DeskItem: Identifiable, Equatable {
     /// Answering makes the agent do something other people see.
     var outward = false
     var idleDays: Double?
-    /// A running session is already reviewing this PR, so the row offers no Review.
+    /// A running session looks to be reviewing this PR, so Review moves to the menu.
     var reviewing = false
 
     /// How long the item has waited, when the file says.

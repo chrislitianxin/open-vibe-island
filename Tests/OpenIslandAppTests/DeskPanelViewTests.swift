@@ -314,11 +314,32 @@ struct DeskPanelViewTests {
         let items = DeskPanelView.needsYouItems(desk)
         #expect(items.map(\.reviewing) == [true, false])
         #expect(items.map { $0.primary?.verb } == [nil, .review])
-        #expect(items[0].more.map(\.verb) == [.openOnGitHub])
+        #expect(items[0].more.map(\.verb) == [.review, .openOnGitHub])
+        #expect(items[1].more.map(\.verb) == [.openOnGitHub])
     }
 
     @Test
-    func questionsSortByProjectRankThenOldest() throws {
+    func aProjectMissingFromTheRailKeepsItsQuestionsInOneGroup() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "a", "name": "Listed", "total": 1, "done": 0, "waiting": 1, "running": 0, "idle": 0}],
+         "questions": [{"hours": 9, "question": "Gone old?", "project": "Gone"},
+                       {"hours": 5, "question": "Loose?"},
+                       {"hours": 1, "question": "Gone new?", "project": "Gone"},
+                       {"hours": 2, "question": "Listed?", "project": "Listed"},
+                       {"hours": 3, "question": "Also gone?", "project": "Away"}]}
+        """#)
+        let board = DeskBoard(desk)
+        #expect(board.questions.map(\.title) == ["Listed?", "Also gone?", "Gone old?", "Gone new?", "Loose?"])
+        let groups = board.questionGroups()
+        #expect(groups.map(\.project) == ["Listed", "Away", "Gone", nil])
+        #expect(Set(groups.map(\.id)).count == groups.count)
+        #expect(DeskPanelView.errorsHeight(0) == 0)
+        #expect(DeskPanelView.errorsHeight(2) > DeskPanelView.errorsHeight(1))
+    }
+
+    @Test
+    func questionsSortByRailOrderThenOldest() throws {
         let desk = try Self.desk(Self.boardFixture)
         #expect(DeskBoard(desk).questions.map(\.title) == ["First?", "Second?", "Parked old?", "Parked new?", "Loose?"])
         #expect(DeskBoard(desk, sort: .oldest).questions.map(\.title) == ["Parked old?", "Loose?", "First?", "Second?", "Parked new?"])
@@ -391,7 +412,7 @@ struct DeskPanelViewTests {
             == "First\n- Done (w#9)\n\nUnlisted\n- Elsewhere (w#6)\n\nOther\n- Loose (w#7)")
         #expect(Set(lanes.map(\.id)).count == lanes.count)
         var broken = desk.merged[0]
-        broken.title = "Two\nlines"
+        broken.title = "Two\r\nlines"
         #expect(DeskWeek.standupText(DeskWeek.lanes([broken], order: [], now: now, calendar: calendar), unassigned: "Other")
             == "First\n- Two lines (w#9)")
     }

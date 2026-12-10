@@ -314,7 +314,7 @@
 "desk.q.none" = "No agent is waiting on you.";
 "desk.q.noneInProject" = "No agent in %@ is waiting on you.";
 "desk.q.outward" = "others see the result";
-"desk.sort.ranked" = "Ranked projects, oldest first";
+"desk.sort.ranked" = "By project, oldest first";
 "desk.sort.oldest" = "Oldest first";
 "desk.caughtUp.sessions" = "Open Sessions";
 "desk.caughtUp.promote" = "Drafts to promote";

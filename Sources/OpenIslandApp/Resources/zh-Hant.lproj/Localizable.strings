@@ -313,7 +313,7 @@
 "desk.q.none" = "沒有代理在等你。";
 "desk.q.noneInProject" = "%@ 中沒有代理在等你。";
 "desk.q.outward" = "結果對他人可見";
-"desk.sort.ranked" = "依專案排序，最早優先";
+"desk.sort.ranked" = "依專案，最早優先";
 "desk.sort.oldest" = "最早優先";
 "desk.caughtUp.sessions" = "開啟工作階段";
 "desk.caughtUp.promote" = "待提升的草稿";

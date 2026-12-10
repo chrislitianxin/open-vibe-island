@@ -110,12 +110,17 @@ struct DeskBoard: Equatable {
         let shown = active.map { name in items.filter { $0.kind == .review || $0.project == name } } ?? items
 
         let order = Dictionary(rows.enumerated().map { ($0.element.name, $0.offset) }, uniquingKeysWith: { first, _ in first })
+        // A project with no row in the rail sorts after the rail's projects by name, then questions
+        // in no project, so each project's questions stay one run.
+        func place(_ item: DeskItem) -> (Int, String) {
+            guard let project = item.project else { return (Int.max, "") }
+            return (order[project] ?? Int.max - 1, project)
+        }
         questions = shown.enumerated()
             .filter { $0.element.kind == .question }
             .sorted { lhs, rhs in
                 if sort == .rankedOldest {
-                    let l = lhs.element.project.flatMap { order[$0] } ?? Int.max
-                    let r = rhs.element.project.flatMap { order[$0] } ?? Int.max
+                    let l = place(lhs.element), r = place(rhs.element)
                     if l != r { return l < r }
                 }
                 let l = lhs.element.ageHours ?? 0, r = rhs.element.ageHours ?? 0
@@ -206,7 +211,7 @@ enum DeskWeek {
     /// The week's merged PRs as text for a standup note, grouped by project.
     static func standupText(_ lanes: [Lane], unassigned: String) -> String {
         lanes.filter { $0.count > 0 }.map { lane in
-            let lines = lane.days.reversed().flatMap { $0 }.map { "- \($0.title.replacingOccurrences(of: "\n", with: " ")) (\($0.ref))" }
+            let lines = lane.days.reversed().flatMap { $0 }.map { "- \($0.title.split(whereSeparator: \.isNewline).joined(separator: " ")) (\($0.ref))" }
             return ([lane.name ?? unassigned] + lines).joined(separator: "\n")
         }.joined(separator: "\n\n")
     }
