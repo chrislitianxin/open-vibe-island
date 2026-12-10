@@ -299,10 +299,6 @@
 "desk.rail.all" = "All work";
 "desk.rail.ranked" = "Ranked this cycle";
 "desk.rail.unranked" = "Other projects";
-"desk.rail.legend" = "Each bar is that project's PRs";
-"desk.rail.legend.merged" = "merged";
-"desk.rail.legend.open" = "other open";
-"desk.rail.legend.needsYou" = "need you";
 "desk.rail.merged" = "%lld merged";
 "desk.rail.open" = "%lld open";
 "desk.rail.running" = "%lld running";
@@ -357,3 +353,5 @@
 "desk.review.running" = "Reviewing";
 "desk.sort.ranked.short" = "By project";
 "desk.sort.oldest.short" = "Oldest";
+"desk.q.more" = "%lld more";
+"desk.rail.needYou" = "%lld need you";

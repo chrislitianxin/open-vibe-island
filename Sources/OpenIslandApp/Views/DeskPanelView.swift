@@ -14,6 +14,8 @@ struct DeskPanelView: View {
     /// Questions the one-column layout shows before "Show all": a long run of
     /// them would push every Merge and Review off the first screen.
     static let stackedQuestionCount = 6
+    /// Questions a project heading shows before its "more" row.
+    static let groupQuestionCount = 3
     /// A wait this long turns its age amber.
     static let longWaitHours: Double = 48
 
@@ -38,6 +40,7 @@ struct DeskPanelView: View {
     @State private var sort: DeskBoard.Sort = .rankedOldest
     @State private var expanded: String?
     @State private var showsAllQuestions = false
+    @State private var openGroups: Set<String> = []
 
     private var offset: CGFloat { IslandTextScale.offset }
     private var amber: Color { IslandDesignPalette.Status.waitingForAnswer }
@@ -117,7 +120,7 @@ struct DeskPanelView: View {
                 columnRule
                 questionsColumn(board, desk: desk, showsMenu: false)
                 columnRule
-                rightColumn(board, desk: desk, now: now, twoLine: true)
+                rightColumn(board, desk: desk, now: now, twoLine: false)
                     .frame(width: Self.rightWidth(.columns))
             }
         case .pair:
@@ -241,34 +244,9 @@ struct DeskPanelView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
             .mask(Self.bottomFade)
-            railLegend
             mergedThisWeek(desk, now: now)
         }
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private var railLegend: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(lang.t("desk.rail.legend"))
-            HStack(spacing: 8) {
-                legendKey(green, lang.t("desk.rail.legend.merged"))
-                legendKey(V6Palette.paper.opacity(0.3), lang.t("desk.rail.legend.open"))
-                legendKey(amber, lang.t("desk.rail.legend.needsYou"))
-            }
-        }
-        .font(.system(size: 10 + offset))
-        .foregroundStyle(V6Palette.paper.opacity(0.6))
-        .lineLimit(1)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-    }
-
-    private func legendKey(_ color: Color, _ label: String) -> some View {
-        HStack(spacing: 3) {
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 7, height: 7)
-            Text(label)
-        }
-        .fixedSize()
     }
 
     private func mergedThisWeek(_ desk: DeskFile, now: Date) -> some View {
@@ -425,7 +403,9 @@ struct DeskPanelView: View {
                     if grouped {
                         questionGroupHeading(group, board: board)
                     }
-                    ForEach(Array(group.items.enumerated()), id: \.element.id) { index, item in
+                    let capped = grouped && !openGroups.contains(group.id) && group.items.count > Self.groupQuestionCount
+                    let items = capped ? Array(group.items.prefix(Self.groupQuestionCount)) : group.items
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         if index > 0 || !grouped {
                             Rectangle().fill(V6Palette.paper.opacity(0.06)).frame(height: 1)
                         }
@@ -439,10 +419,22 @@ struct DeskPanelView: View {
                             onOpen: onOpen
                         )
                     }
+                    if capped {
+                        Button { openGroups.insert(group.id) } label: {
+                            Text(lang.t("desk.q.more", group.items.count - Self.groupQuestionCount))
+                                .font(.system(size: 11.5 + offset, weight: .medium))
+                                .foregroundStyle(V6Palette.paper.opacity(0.6))
+                                .frame(height: Self.groupMoreHeight)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
     }
+
+    static var groupMoreHeight: CGFloat { 24 + IslandTextScale.lineGrowth }
 
     /// Project headings show while the list is in project order and not already one project.
     static func groupsQuestions(_ board: DeskBoard, sort: DeskBoard.Sort) -> Bool {
@@ -830,12 +822,6 @@ struct DeskPanelView: View {
         let heading = 30 + line
 
         let layout = Layout(width: width)
-        let questionWidth: CGFloat = switch layout {
-        case .columns: width - railWidth - rightWidth(.columns) - 2 * (2 * columnGap + 1)
-        case .pair: width - rightWidth(.pair) - 2 * columnGap - 1
-        case .stack: width
-        }
-        let charsPerLine = max(30, (questionWidth - 70) / 7)
         var questions = heading
         if board.total == 0 {
             questions += 150 + 2 * line
@@ -844,17 +830,22 @@ struct DeskPanelView: View {
         } else {
             let shown = layout == .stack ? Array(board.questions.prefix(stackedQuestionCount)) : board.questions
             if shown.count < board.questions.count { questions += 30 + line }
-            if groupsQuestions(board, sort: .rankedOldest) {
-                questions += CGFloat(board.questionGroups(limit: shown.count).count) * (groupHeadingHeight + 6)
+            let row: (DeskItem) -> CGFloat = { item in
+                17 + 17 + 2 * line + (item.choices.isEmpty && item.primary == nil ? 0 : 32 + line) + 1
             }
-            for item in shown {
-                let lines: CGFloat = CGFloat(item.title.count) > charsPerLine ? 2 : 1
-                questions += 42 + lines * (17 + line) + line + (item.choices.isEmpty && item.primary == nil ? 0 : 32 + line) + 1
+            if groupsQuestions(board, sort: .rankedOldest) {
+                for group in board.questionGroups(limit: shown.count) {
+                    questions += groupHeadingHeight + 6
+                    questions += group.items.prefix(groupQuestionCount).reduce(0) { $0 + row($1) }
+                    if group.items.count > groupQuestionCount { questions += groupMoreHeight }
+                }
+            } else {
+                questions += shown.reduce(0) { $0 + row($1) }
             }
             questions += fadeHeight
         }
 
-        let twoLine = layout != .stack
+        let twoLine = layout == .pair
         let row = 44 + 2 * line + (twoLine ? 17 + line : 0)
         let groups = [board.merge, board.fix, board.other].filter { !$0.isEmpty }.count
         var right = heading
@@ -865,10 +856,10 @@ struct DeskPanelView: View {
         right += fadeHeight
 
         var rail = heading + 34 + line
-        rail += CGFloat(board.projects.count) * (52 + 2 * line)
+        rail += CGFloat(board.projects.count) * (36 + line)
         if !board.ranked.isEmpty { rail += 24 + line }
         if !board.ranked.isEmpty, !board.unranked.isEmpty { rail += 24 + line }
-        rail += 48 + 2 * line + 62 + line + fadeHeight
+        rail += 62 + line + fadeHeight
 
         let body: CGFloat = switch layout {
         case .columns: max(rail, questions, right)
@@ -1015,14 +1006,6 @@ private struct DeskRailRow: View {
                 }
                 if let project {
                     bar(project)
-                    Text(DeskPanelView.joined([
-                        project.merged > 0 ? lang.t("desk.rail.merged", project.merged) : nil,
-                        project.open > 0 ? lang.t("desk.rail.open", project.open) : nil,
-                        project.running > 0 ? lang.t("desk.rail.running", project.running) : nil,
-                    ]))
-                    .font(.system(size: 10.5 + offset).monospacedDigit())
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .lineLimit(1)
                 }
             }
             .padding(.horizontal, 8)
@@ -1035,7 +1018,19 @@ private struct DeskRailRow: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
+        .help(detail)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// The bar's numbers, as its tooltip.
+    private var detail: String {
+        guard let project else { return "" }
+        return DeskPanelView.joined([
+            project.merged > 0 ? lang.t("desk.rail.merged", project.merged) : nil,
+            project.otherOpen > 0 ? lang.t("desk.rail.open", project.otherOpen) : nil,
+            project.needsYouPRs > 0 ? lang.t("desk.rail.needYou", project.needsYouPRs) : nil,
+            project.running > 0 ? lang.t("desk.rail.running", project.running) : nil,
+        ])
     }
 
     private func bar(_ project: DeskBoard.ProjectRow) -> some View {
@@ -1079,10 +1074,11 @@ private struct DeskQuestionRow: View {
                 Text(item.title)
                     .font(.system(size: 13.5 + offset))
                     .foregroundStyle(V6Palette.paper)
-                    .lineLimit(isExpanded ? nil : 2)
+                    .lineLimit(isExpanded ? nil : 1)
+                    .truncationMode(.tail)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
+                if isExpanded, item.outward || !metaLine.isEmpty { HStack(spacing: 6) {
                     if item.outward {
                         Text("↗ " + lang.t("desk.q.outward"))
                             .font(.system(size: 10.5 + offset, weight: .medium))
@@ -1098,7 +1094,7 @@ private struct DeskQuestionRow: View {
                         .foregroundStyle(V6Palette.paper.opacity(0.5))
                         .lineLimit(1)
                         .truncationMode(.tail)
-                }
+                } }
                 actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1113,7 +1109,7 @@ private struct DeskQuestionRow: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .background(
             V6Palette.paper.opacity(isExpanded ? 0.07 : (isHovering ? 0.04 : 0)),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1134,6 +1130,13 @@ private struct DeskQuestionRow: View {
         if let sessionId = item.sessionId, !item.choices.isEmpty {
             HStack(spacing: 10) {
                 DeskChoiceButtons(choices: item.choices) { onReply($0, sessionId) }
+                if !isExpanded, item.outward {
+                    Text("↗")
+                        .font(.system(size: 11.5 + offset, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(0.5))
+                        .help(lang.t("desk.q.outward"))
+                        .accessibilityLabel(lang.t("desk.q.outward"))
+                }
                 if isExpanded, let url = item.openURL {
                     link(lang.t("desk.menu.openSession"), url: url)
                 }
@@ -1222,6 +1225,7 @@ private struct DeskActionRow: View {
         .padding(.horizontal, -8)
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .help(item.title)
         .onTapGesture {
             if let url = item.openURL { onOpen(url) }
         }
@@ -1236,7 +1240,7 @@ private struct DeskActionRow: View {
         let mono = Font.system(size: 11 + offset, design: .monospaced)
         switch item.meta {
         case let .pullRequest(ref, reason):
-            return Text(ref).font(mono) + Text(" · " + reasonText(reason))
+            return reason == .merge ? Text(ref).font(mono) : Text(ref).font(mono) + Text(" · " + reasonText(reason))
         case let .review(ref, author, hours):
             let rest = DeskPanelView.joined([author, hours.map { DeskPanelView.compactAge(hours: $0) }])
             return Text(ref).font(mono) + Text(rest.isEmpty ? "" : " · " + rest)
