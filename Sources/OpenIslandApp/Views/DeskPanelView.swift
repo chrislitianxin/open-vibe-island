@@ -42,6 +42,8 @@ struct DeskPanelView: View {
     }
 
     var mode: Mode = .desk
+    @State private var showsAllWaiting = false
+    @State private var showsAllClosed = false
     var store: DeskStore
     var lang: LanguageManager
     var sideInset: CGFloat
@@ -128,7 +130,7 @@ struct DeskPanelView: View {
     private func boardView(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
         switch mode {
         case .desk: deskBoard(board, desk: desk, now: now, layout: layout)
-        case .reviews: reviewsBoard(board, desk: desk, layout: layout)
+        case .reviews: reviewsBoard(board, desk: desk, now: now, layout: layout)
         case .pullRequests: pullRequestsBoard(board, desk: desk, now: now, layout: layout)
         }
     }
@@ -177,29 +179,55 @@ struct DeskPanelView: View {
         return columns.filter { !$0.isEmpty }
     }
 
-    private func reviewsBoard(_ board: DeskBoard, desk: DeskFile, layout: Layout) -> some View {
-        let ready = board.reviews.filter(Self.isReviewed)
-        let waiting = board.reviews.filter { !Self.isReviewed($0) }
-        let readyHeading = sectionHeading(lang.t("desk.reviews.ready"), detail: ready.isEmpty ? "" : lang.t("desk.reviews.ready.detail", ready.count))
-        let waitingHeading = sectionHeading(lang.t("desk.reviews.title"), detail: Self.joined([
-            waiting.isEmpty ? nil : lang.t("desk.reviews.oldest", waiting.count),
+    private func reviewsBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
+        let tracked = Self.trackedItems(desk, now: now)
+        let mine = Self.yourMoveItems(board.reviews, tracked: tracked)
+        let waiting = tracked.filter { $0.track?.group == .author }
+        let closed = tracked.filter { $0.track?.group == .closed }
+        let mineHeading = sectionHeading(lang.t("desk.reviews.yourMove"), detail: Self.joined([
+            mine.isEmpty ? nil : "\(mine.count)",
             desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
         ]))
+        let others = VStack(alignment: .leading, spacing: 0) {
+            sectionHeading(lang.t("desk.reviews.author"), detail: waiting.isEmpty ? "" : "\(waiting.count)")
+            cappedCard(waiting, shown: Self.shownWaiting, isOpen: $showsAllWaiting, empty: lang.t("desk.reviews.author.none"))
+            sectionHeading(lang.t("desk.reviews.closed"), detail: closed.isEmpty ? "" : "\(closed.count)")
+                .padding(.top, Self.sectionGap)
+            cappedCard(closed, shown: Self.shownClosed, isOpen: $showsAllClosed, empty: lang.t("desk.reviews.closed.none"))
+        }
         return Group {
             if layout == .stack {
                 scrolling {
                     VStack(alignment: .leading, spacing: 0) {
-                        readyHeading
-                        reviewsCard(ready, empty: lang.t("desk.reviews.ready.none"))
-                        waitingHeading.padding(.top, Self.sectionGap)
-                        reviewsCard(waiting, empty: lang.t("desk.reviews.none"))
+                        mineHeading
+                        reviewsCard(mine, empty: lang.t("desk.reviews.none"))
+                        others.padding(.top, Self.sectionGap)
                     }
                 }
             } else {
                 HStack(alignment: .top, spacing: Self.columnGap) {
-                    column { waitingHeading } rows: { reviewsCard(waiting, empty: lang.t("desk.reviews.none")) }
-                    column { readyHeading } rows: { reviewsCard(ready, empty: lang.t("desk.reviews.ready.none")) }
+                    column { mineHeading } rows: { reviewsCard(mine, empty: lang.t("desk.reviews.none")) }
+                    scrolling { others }
                 }
+            }
+        }
+    }
+
+    private func cappedCard(_ items: [DeskItem], shown: Int, isOpen: Binding<Bool>, empty: String) -> some View {
+        DeskCard {
+            if items.isEmpty {
+                quiet(empty)
+            }
+            cardRows(isOpen.wrappedValue ? items : Array(items.prefix(shown)))
+            if items.count > shown {
+                Button { isOpen.wrappedValue.toggle() } label: {
+                    Text(isOpen.wrappedValue ? lang.t("desk.reviews.fewer") : lang.t("desk.q.more", items.count - shown))
+                        .font(.system(size: 12 + offset))
+                        .foregroundStyle(V6Palette.paper.opacity(0.6))
+                        .frame(maxWidth: .infinity, minHeight: Self.groupMoreHeight, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -714,20 +742,66 @@ struct DeskPanelView: View {
                 kind: .review,
                 title: review.title,
                 meta: .review(ref: review.ref, author: review.author, hours: review.age.map { $0 * 24 }),
-                primary: review.running == true ? nil
-                    : reviewSessionURL(for: review).map { .init(verb: stale ? .rereview : .review, url: $0) },
-                more: (review.running == true ? reviewSessionURL(for: review).map { [DeskItem.Action(verb: .review, url: $0)] } ?? [] : [])
+                primary: review.running == true || review.notReady != nil ? nil
+                    : reviewSessionURL(for: review).map { .init(verb: stale || review.again == true ? .rereview : .review, url: $0) },
+                more: (review.running == true || review.notReady != nil ? reviewSessionURL(for: review).map { [DeskItem.Action(verb: .review, url: $0)] } ?? [] : [])
                     + (URL(string: review.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? []),
                 openURL: URL(string: review.url),
                 choices: session?.sessionId == nil ? [] : Array(replyChoices(session?.choices).prefix(1)),
                 sessionId: session?.sessionId,
                 reviewing: review.running == true,
                 author: review.author,
-                result: review.review
+                result: review.review,
+                track: review.notReady.map { .notReady($0) } ?? (review.again == true ? .rereview(requested: true) : .requested)
             )
         }
         return items
     }
+
+    /// PRs you already reviewed, most recently reviewed or closed first.
+    static func trackedItems(_ desk: DeskFile, now: Date = .now) -> [DeskItem] {
+        let requested = Set(desk.reviews.map(\.url))
+        return desk.tracked
+            .filter { !requested.contains($0.url) }
+            .sorted { ($0.closedAt ?? $0.at ?? "") > ($1.closedAt ?? $1.at ?? "") }
+            .compactMap { review in
+                guard let track = DeskItem.Track(review) else { return nil }
+                let since = (review.closedAt ?? review.at).flatMap(DeskFile.parseTimestamp)
+                let again = track == .pending ? nil : reviewSessionURL(prURL: review.url).map { DeskItem.Action(verb: .rereview, url: $0) }
+                let github = URL(string: review.url).map { DeskItem.Action(verb: .openOnGitHub, url: $0) }
+                let isYours = track.group == .yourMove
+                return DeskItem(
+                    id: "tracked-\(review.url)",
+                    kind: .review,
+                    title: review.title,
+                    meta: .review(ref: review.ref, author: review.author, hours: since.map { max(0, now.timeIntervalSince($0) / 3600) }),
+                    primary: isYours ? (again ?? github) : nil,
+                    more: (isYours ? [] : [again].compactMap { $0 }) + [github].compactMap { $0 },
+                    openURL: URL(string: review.url),
+                    author: review.author,
+                    track: track
+                )
+            }
+    }
+
+    /// The left column of the Reviews tab: what is left to post, then answers and re-reviews, then new requests.
+    static func yourMoveItems(_ requested: [DeskItem], tracked: [DeskItem]) -> [DeskItem] {
+        func rank(_ item: DeskItem) -> Int {
+            if isReviewed(item) { return 0 }
+            switch item.track {
+            case .replied: return 1
+            case .rereview, .pending: return 2
+            case .notReady: return 4
+            default: return 3
+            }
+        }
+        return (requested + tracked.filter { $0.track?.group == .yourMove }).enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    static let shownWaiting = 8
+    static let shownClosed = 5
 
     /// Recently touched drafts no review pass has seen. Every other draft is in the drafts half of the tab.
     static func draftItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
@@ -962,9 +1036,13 @@ struct DeskPanelView: View {
             let top = stripHeight + stripGap
             return errors + 18 + top + min(questions + fadeHeight, boardMaxHeight - top)
         case .reviews:
-            let ready = headingHeight + cardHeight(board.reviews.filter(isReviewed))
-            let waiting = headingHeight + cardHeight(board.reviews.filter { !isReviewed($0) })
-            let body = layout == .stack ? ready + sectionGap + waiting : max(ready, waiting)
+            let tracked = trackedItems(desk)
+            let mine = headingHeight + cardHeight(yourMoveItems(board.reviews, tracked: tracked))
+            let waiting = tracked.filter { $0.track?.group == .author }
+            let closed = tracked.filter { $0.track?.group == .closed }
+            let others = headingHeight + cardHeight(Array(waiting.prefix(shownWaiting))) + (waiting.count > shownWaiting ? groupMoreHeight : 0)
+                + sectionGap + headingHeight + cardHeight(Array(closed.prefix(shownClosed))) + (closed.count > shownClosed ? groupMoreHeight : 0)
+            let body = layout == .stack ? mine + sectionGap + others : max(mine, others)
             return errors + 18 + min(body + fadeHeight, boardMaxHeight)
         case .pullRequests:
             let needs = board.merge + board.fix + board.other + draftItems(desk)
@@ -1046,6 +1124,43 @@ struct DeskItem: Identifiable, Equatable {
     var author: String?
     /// The last review pass on the PR, for a review request.
     var result: DeskFile.ReviewResult?
+    /// Where a review stands, on the Reviews tab.
+    var track: Track?
+
+    enum Track: Equatable {
+        case requested
+        case notReady(String)
+        case rereview(requested: Bool)
+        case replied(Int)
+        case pending
+        case changesRequested, commented
+        case approved(blocker: String?)
+        case merged, closed
+
+        init?(_ review: DeskFile.TrackedReview) {
+            switch review.status {
+            case "rereview": self = .rereview(requested: review.why == "requested")
+            case "replied": self = .replied(review.replies ?? 1)
+            case "pending": self = .pending
+            case "changes_requested": self = .changesRequested
+            case "commented": self = .commented
+            case "approved": self = .approved(blocker: review.blocker)
+            case "merged": self = .merged
+            case "closed": self = .closed
+            default: return nil
+            }
+        }
+
+        enum Group: Equatable { case yourMove, author, closed }
+
+        var group: Group {
+            switch self {
+            case .requested, .notReady, .rereview, .replied, .pending: .yourMove
+            case .changesRequested, .commented, .approved: .author
+            case .merged, .closed: .closed
+            }
+        }
+    }
 
     /// The verb that ends the row; it is the one drawn filled.
     var primaryFinishes: Bool {
@@ -1230,7 +1345,8 @@ struct DeskTabBadges: Equatable {
 
     init(_ desk: DeskFile) {
         self.desk = desk.questions.count
-        reviews = desk.reviews.count
+        reviews = desk.reviews.filter { $0.notReady == nil }.count
+            + desk.tracked.filter { DeskItem.Track($0)?.group == .yourMove }.count
         pullRequests = desk.prs.count
     }
 }

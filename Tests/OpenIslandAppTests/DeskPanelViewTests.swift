@@ -489,7 +489,7 @@ struct DeskPanelViewTests {
         #expect(items.map { $0.primary?.verb } == [.review, .review, .rereview, nil, .review])
         #expect(items[0].choices == ["Approve and post"])
         #expect(items[0].sessionId == "local_00000000-0000-4000-8000-000000000001")
-        #expect(items.map { DeskCardRow.chip(for: $0, lang: lang)?.tone } == [.good, .needs, nil, .quiet, nil])
+        #expect(items.map { DeskCardRow.chip(for: $0, lang: lang)?.tone } == [.good, .needs, .needs, .quiet, .needs])
         #expect(DeskCardRow.comments(for: items[1]).map(\.place) == ["consent.py:88", "routes.py"])
         #expect(DeskCardRow.comments(for: items[2]).isEmpty)
         #expect(DeskCardRow.comments(for: items[3]).isEmpty)
@@ -593,5 +593,38 @@ struct DeskPanelViewTests {
         #expect(DeskWeekView.shipped(lanes, cell: nil).map(\.pr.ref) == ["w#1"])
         #expect(DeskWeekView.shipped(lanes, cell: .init(lane: "none", day: 0)).isEmpty)
         #expect(DeskWeekView.shipped(lanes, cell: .init(lane: "none", day: nil)).count == 1)
+    }
+
+    @Test
+    func reviewsTabGroupsByWhoseMoveItIs() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-11T12:00:00Z",
+         "reviews": [
+          {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "New"},
+          {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Draft", "notReady": "draft"},
+          {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Again", "again": true},
+          {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Reviewed", "review": {"at": "t", "drafted": 0}}],
+         "tracked": [
+          {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Replied", "status": "replied", "replies": 2, "at": "2026-12-10T12:00:00Z"},
+          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Approved", "status": "approved", "blocker": "conflict", "at": "2026-12-09T12:00:00Z"},
+          {"ref": "w#7", "url": "https://github.com/o/w/pull/7", "title": "Merged", "status": "merged", "closedAt": "2026-12-11T06:00:00Z"},
+          {"ref": "w#8", "url": "https://github.com/o/w/pull/8", "title": "Unknown", "status": "later"},
+          {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "New", "status": "commented"},
+          {"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Pending", "status": "pending", "at": "2026-12-11T11:00:00Z"}]}
+        """#)
+        let now = try #require(DeskFile.parseTimestamp("2026-12-11T12:00:00Z"))
+        let requested = DeskPanelView.needsYouItems(desk).filter { $0.kind == .review }
+        let tracked = DeskPanelView.trackedItems(desk, now: now)
+        #expect(tracked.map(\.title) == ["Pending", "Merged", "Replied", "Approved"])
+        let mine = DeskPanelView.yourMoveItems(requested, tracked: tracked)
+        #expect(mine.map(\.title) == ["Reviewed", "Replied", "Again", "Pending", "New", "Draft"])
+        #expect(mine.map { $0.primary?.verb } == [.review, .rereview, .rereview, .openOnGitHub, .review, nil])
+        let approved = try #require(tracked.first { $0.title == "Approved" })
+        #expect(approved.track == .approved(blocker: "conflict"))
+        #expect(approved.primary == nil)
+        #expect(approved.track?.group == .author)
+        #expect(tracked.first { $0.title == "Merged" }?.track?.group == .closed)
+        if case let .review(_, _, hours) = approved.meta { #expect(hours == 48) } else { Issue.record("not a review") }
+        #expect(DeskTabBadges(desk).reviews == 5)
     }
 }

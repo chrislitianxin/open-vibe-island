@@ -66,6 +66,29 @@ public struct DeskFile: Codable, Equatable, Sendable {
         /// A running session is reviewing this PR.
         public var running: Bool?
         public var review: ReviewResult?
+        /// Your review was asked for again after an earlier one.
+        public var again: Bool?
+        /// Why the PR is not worth reviewing yet: "draft" or "checks".
+        public var notReady: String?
+    }
+
+    /// A PR you already reviewed, and whose move it is now.
+    public struct TrackedReview: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var author: String?
+        /// rereview, replied, pending, changes_requested, commented, approved, merged or closed.
+        public var status: String
+        /// When you last reviewed it.
+        public var at: String?
+        public var closedAt: String?
+        /// For rereview: "requested" or "commits".
+        public var why: String?
+        /// For replied: your open threads the author answered.
+        public var replies: Int?
+        /// For approved: conflict, checks, changes or approvals.
+        public var blocker: String?
     }
 
     /// The last pr-review pass on a PR.
@@ -145,6 +168,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
     public var errors: [String]
     public var myPrs: [MyPullRequest]
     public var merged: [MergedPullRequest]
+    public var tracked: [TrackedReview]
 
     public var builtAt: Date? { Self.parseTimestamp(at) }
 
@@ -152,7 +176,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case schema, at, questions, projects, prs, inReview, reviews, reviewsMore
-        case stale, staleTotal, running, errors, myPrs, merged
+        case stale, staleTotal, running, errors, myPrs, merged, tracked
     }
 
     public init(from decoder: Decoder) throws {
@@ -171,6 +195,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
         errors = try c.decodeIfPresent([String].self, forKey: .errors) ?? []
         myPrs = try c.decodeIfPresent([MyPullRequest].self, forKey: .myPrs) ?? []
         merged = try c.decodeIfPresent([MergedPullRequest].self, forKey: .merged) ?? []
+        tracked = try c.decodeIfPresent([TrackedReview].self, forKey: .tracked) ?? []
     }
 
     /// `desk.py` writes `datetime.isoformat()` in UTC, which carries six

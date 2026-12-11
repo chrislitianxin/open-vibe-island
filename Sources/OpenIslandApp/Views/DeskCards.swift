@@ -312,9 +312,42 @@ struct DeskCardRow: View {
     static func chip(for item: DeskItem, lang: LanguageManager) -> (text: String, tone: DeskChip.Tone)? {
         guard item.kind == .review else { return nil }
         if item.reviewing { return (lang.t("desk.review.running"), .quiet) }
-        guard let result = item.result, result.stale != true else { return nil }
-        let drafted = result.drafted ?? 0
-        return drafted > 0 ? (lang.t("desk.review.drafted", drafted), .needs) : (lang.t("desk.review.clean"), .good)
+        if let result = item.result, result.stale != true {
+            let drafted = result.drafted ?? 0
+            return drafted > 0 ? (lang.t("desk.review.drafted", drafted), .needs) : (lang.t("desk.review.clean"), .good)
+        }
+        switch item.track {
+        case .requested: return item.result?.stale == true ? (lang.t("desk.track.rereview"), .needs) : (lang.t("desk.track.requested"), .needs)
+        case .notReady: return (lang.t("desk.track.notReady"), .quiet)
+        case .rereview: return (lang.t("desk.track.rereview"), .needs)
+        case .replied: return (lang.t("desk.track.replied"), .needs)
+        case .pending: return (lang.t("desk.track.pending"), .needs)
+        case .changesRequested: return (lang.t("desk.track.changes"), .quiet)
+        case .commented: return (lang.t("desk.track.commented"), .quiet)
+        case .approved: return (lang.t("desk.track.approved"), .good)
+        case .merged: return (lang.t("desk.track.merged"), .good)
+        case .closed: return (lang.t("desk.track.closed"), .quiet)
+        case nil: return nil
+        }
+    }
+
+    /// What the status chip does not say: why it is your move, what blocks the merge, or how long ago.
+    static func trackNote(for item: DeskItem, lang: LanguageManager) -> String? {
+        switch item.track {
+        case let .notReady(why): lang.t(why == "draft" ? "desk.track.note.draft" : "desk.track.note.checks")
+        case let .rereview(requested): lang.t(requested ? "desk.track.note.requested" : "desk.track.note.commits")
+        case let .replied(count): lang.t("desk.track.note.replied", count)
+        case .pending: lang.t("desk.track.note.pending")
+        case let .approved(blocker):
+            switch blocker {
+            case "conflict": lang.t("desk.reason.conflict")
+            case "checks": lang.t("desk.track.note.checks")
+            case "changes": lang.t("desk.track.note.otherChanges")
+            case "approvals": lang.t("desk.track.note.approvals")
+            default: nil
+            }
+        case .requested, .changesRequested, .commented, .merged, .closed, nil: nil
+        }
     }
 
     static func detail(for item: DeskItem, lang: LanguageManager) -> String {
@@ -323,10 +356,11 @@ struct DeskCardRow: View {
             let idle = reason == .inReview ? item.idleDays.map { lang.t("desk.reason.idle", DeskPanelView.compactAge(hours: $0 * 24)) } : nil
             return DeskPanelView.joined([ref, reasonText(reason, lang: lang), idle])
         case let .review(ref, author, hours):
-            let last = item.result?.stale == true
+            let age = hours.map { DeskPanelView.compactAge(hours: $0) }
+            let note = item.result?.stale == true && item.track == .requested
                 ? lang.t("desk.review.newCommits")
-                : hours.map { DeskPanelView.compactAge(hours: $0) }
-            return DeskPanelView.joined([author, ref, last])
+                : trackNote(for: item, lang: lang)
+            return DeskPanelView.joined(note.map { [$0, author, ref] } ?? [author, ref, age])
         case .question:
             return ""
         }
