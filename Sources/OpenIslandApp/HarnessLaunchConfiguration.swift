@@ -10,8 +10,6 @@ struct HarnessLaunchConfiguration {
     let autoExitAfter: TimeInterval?
     let artifactDirectoryURL: URL?
     let panelTab: IslandPanelTab?
-    /// `OPEN_ISLAND_HARNESS_PANEL_TAB=projects`: the Desk tab showing its Projects timeline.
-    let showsDeskProjects: Bool
 
     init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         scenario = Self.scenarioValue(from: environment["OPEN_ISLAND_HARNESS_SCENARIO"])
@@ -42,8 +40,7 @@ struct HarnessLaunchConfiguration {
         )
         let tabValue = environment["OPEN_ISLAND_HARNESS_PANEL_TAB"]?
             .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        showsDeskProjects = tabValue == "projects"
-        panelTab = showsDeskProjects ? .desk : tabValue.flatMap(IslandPanelTab.init(rawValue:))
+        panelTab = tabValue.flatMap(IslandPanelTab.init(rawValue:))
     }
 
     private static func scenarioValue(from rawValue: String?) -> IslandDebugScenario? {

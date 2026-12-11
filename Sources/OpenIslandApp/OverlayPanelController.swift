@@ -510,7 +510,7 @@ final class OverlayPanelController {
         }
 
         let panelWidth = openedPanelWidth(for: screen)
-        let contentHeight = openedContentHeight(for: model)
+        let contentHeight = openedContentHeight(for: model, width: panelWidth)
         // Use at least the empty-state height so the window doesn't shrink
         // when sessions come and go while opened.
         let height = screen.notchSize.height + max(contentHeight, Self.openedEmptyStateHeight) + Self.openedContentBottomPadding + insets.bottom
@@ -539,29 +539,24 @@ final class OverlayPanelController {
         )
     }
 
-    private func openedContentHeight(for model: AppModel) -> CGFloat {
+    private func openedContentHeight(for model: AppModel, width: CGFloat) -> CGFloat {
         guard model.showsIslandPanelTabSwitch else {
             return sessionTabHeight(for: model)
         }
-        switch model.islandPanelTab {
-        case .desk where model.deskShowsProjects:
-            return IslandPanelView.panelTabSwitchHeight + DeskPanelView.projectsHeight(
+        let tab: CGFloat = switch model.islandPanelTab {
+        case .desk, .reviews, .pullRequests:
+            DeskPanelView.estimatedHeight(
                 for: model.desk.result,
-                producerError: model.desk.lastProducerError
+                producerError: model.desk.lastProducerError,
+                width: width,
+                mode: DeskPanelView.Mode(model.islandPanelTab)
             )
-        case .desk:
-            return IslandPanelView.panelTabSwitchHeight + DeskPanelView.estimatedHeight(
-                for: model.desk.result,
-                producerError: model.desk.lastProducerError
-            )
-        case .myPRs:
-            return IslandPanelView.panelTabSwitchHeight + MyPRsPanelView.estimatedHeight(for: model.desk.result)
-        case .reviews:
-            return IslandPanelView.panelTabSwitchHeight + ReviewsPanelView.estimatedHeight(for: model.desk.result)
+        case .week:
+            DeskWeekView.estimatedHeight(for: model.desk.result, width: width)
         case .sessions:
-            break
+            sessionTabHeight(for: model)
         }
-        return IslandPanelView.panelTabSwitchHeight + sessionTabHeight(for: model)
+        return IslandPanelView.panelTabSwitchHeight + tab
     }
 
     private func sessionTabHeight(for model: AppModel) -> CGFloat {

@@ -23,10 +23,10 @@ struct HarnessLaunchConfigurationTests {
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Desk"]).panelTab == .desk)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "sessions"]).panelTab == .sessions)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "other"]).panelTab == nil)
-        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "MyPRs"]).panelTab == .myPRs)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Drafts"]).panelTab == nil)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "week"]).panelTab == .week)
         #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "reviews"]).panelTab == .reviews)
-        let projects = HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "Projects"])
-        #expect(projects.panelTab == .desk && projects.showsDeskProjects)
+        #expect(HarnessLaunchConfiguration(environment: ["OPEN_ISLAND_HARNESS_PANEL_TAB": "PRs"]).panelTab == .pullRequests)
     }
 
     @Test
