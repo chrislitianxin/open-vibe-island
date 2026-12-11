@@ -110,61 +110,71 @@ struct DeskPanelView: View {
 
     // MARK: - Layouts
 
-    @ViewBuilder
     private func boardView(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
-        switch layout {
-        case .columns:
-            HStack(alignment: .top, spacing: Self.columnGap) {
-                rail(board, desk: desk, now: now)
-                    .frame(width: Self.railWidth)
-                columnRule
-                questionsColumn(board, desk: desk, showsMenu: false)
-                columnRule
-                rightColumn(board, desk: desk, now: now, twoLine: false)
-                    .frame(width: Self.rightWidth(.columns))
-            }
-        case .pair:
-            HStack(alignment: .top, spacing: Self.columnGap) {
-                questionsColumn(board, desk: desk, showsMenu: true)
-                columnRule
-                rightColumn(board, desk: desk, now: now, twoLine: true)
-                    .frame(width: Self.rightWidth(.pair))
-            }
-        case .stack:
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 0) {
-                    questionsHeading(board, showsMenu: true)
-                    questionRows(board, desk: desk, limit: showsAllQuestions ? nil : Self.stackedQuestionCount)
-                    if board.questions.count > Self.stackedQuestionCount {
-                        Button { showsAllQuestions.toggle() } label: {
-                            Text(showsAllQuestions ? lang.t("desk.showFewer") : lang.t("desk.showAll", board.questions.count))
-                                .font(.system(size: 12 + offset, weight: .medium))
-                                .foregroundStyle(V6Palette.paper.opacity(0.72))
-                                .padding(.vertical, 6)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    divider.padding(.vertical, 10)
-                    rightHeading(board, desk: desk, now: now)
-                    rightRows(board, desk: desk, twoLine: false)
-                    rightFooter(desk)
+        VStack(alignment: .leading, spacing: Self.stripGap) {
+            strip(board, desk: desk, now: now)
+            switch layout {
+            case .columns:
+                HStack(alignment: .top, spacing: Self.columnGap) {
+                    column { questionsHeading(board) } rows: { questionsCard(board, desk: desk) }
+                    column { reviewsHeading(board, desk: desk) } rows: { reviewsCard(board) }
+                    column { pullRequestsHeading(board, desk: desk) } rows: { pullRequestsCard(board, desk: desk, now: now) }
                 }
-                .padding(.bottom, Self.fadeHeight)
+            case .pair:
+                HStack(alignment: .top, spacing: Self.columnGap) {
+                    column { questionsHeading(board) } rows: { questionsCard(board, desk: desk) }
+                    scrolling {
+                        VStack(alignment: .leading, spacing: 0) {
+                            reviewsHeading(board, desk: desk)
+                            reviewsCard(board)
+                            pullRequestsHeading(board, desk: desk).padding(.top, Self.sectionGap)
+                            pullRequestsCard(board, desk: desk, now: now)
+                        }
+                    }
+                }
+            case .stack:
+                scrolling {
+                    VStack(alignment: .leading, spacing: 0) {
+                        questionsHeading(board)
+                        questionsCard(board, desk: desk, limit: showsAllQuestions ? nil : Self.stackedQuestionCount)
+                        reviewsHeading(board, desk: desk).padding(.top, Self.sectionGap)
+                        reviewsCard(board)
+                        pullRequestsHeading(board, desk: desk).padding(.top, Self.sectionGap)
+                        pullRequestsCard(board, desk: desk, now: now)
+                    }
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .mask(Self.bottomFade)
         }
     }
 
-    static let columnGap: CGFloat = 20
-    static let fadeHeight: CGFloat = 22
-    static var railWidth: CGFloat { 200 + IslandTextScale.offset * 8 }
-
-    static func rightWidth(_ layout: Layout) -> CGFloat {
-        (layout == .columns ? 350 : 280) + IslandTextScale.offset * 10
+    private func column<Heading: View, Rows: View>(
+        @ViewBuilder heading: () -> Heading,
+        @ViewBuilder rows: () -> Rows
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading()
+            scrolling { rows() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private func scrolling<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView(.vertical) {
+            content().padding(.bottom, Self.fadeHeight)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .mask(Self.bottomFade)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    static let stripGap: CGFloat = 16
+    static let sectionGap: CGFloat = 16
+    static var stripHeight: CGFloat { 54 + IslandTextScale.lineGrowth }
+    static var mergedWidth: CGFloat { 210 + IslandTextScale.offset * 8 }
+    static var headingHeight: CGFloat { 30 + IslandTextScale.lineGrowth }
+    static let columnGap: CGFloat = 16
+    static let fadeHeight: CGFloat = 22
     /// Fades the last rows of a scrolling column so a cut-off row reads as "more below".
     static var bottomFade: some View {
         VStack(spacing: 0) {
@@ -172,10 +182,6 @@ struct DeskPanelView: View {
             LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: fadeHeight)
         }
-    }
-
-    private var columnRule: some View {
-        Rectangle().fill(V6Palette.paper.opacity(0.07)).frame(width: 1).frame(maxHeight: .infinity)
     }
 
     private var divider: some View {
@@ -199,83 +205,86 @@ struct DeskPanelView: View {
             .padding(.vertical, 6)
     }
 
-    private func groupLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.system(size: 11 + offset))
-            .foregroundStyle(V6Palette.paper.opacity(0.6))
-            .lineLimit(1)
-            .padding(.top, 8)
-            .padding(.bottom, 2)
-    }
+    // MARK: - Projects strip
 
-    // MARK: - Projects rail
-
-    private func rail(_ board: DeskBoard, desk: DeskFile, now: Date) -> some View {
-        let ranked = board.ranked
-        let unranked = board.unranked
-        return VStack(alignment: .leading, spacing: 0) {
-            columnTitle(lang.t("desk.rail.title"), count: 0)
-                .frame(height: 26 + IslandTextScale.lineGrowth)
-                .padding(.bottom, 4)
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 2) {
-                    DeskRailRow(project: nil, title: lang.t("desk.rail.all"), count: board.total, isSelected: board.filter == nil, lang: lang) {
-                        filter = nil
-                    }
-                    if !ranked.isEmpty {
-                        groupLabel(lang.t("desk.rail.ranked"))
-                    }
-                    ForEach(ranked) { row in
-                        DeskRailRow(project: row, title: row.name, count: row.needs, isSelected: board.filter == row.name, lang: lang) {
-                            filter = board.filter == row.name ? nil : row.name
-                        }
-                    }
-                    if !ranked.isEmpty, !unranked.isEmpty {
-                        groupLabel(lang.t("desk.rail.unranked"))
-                    }
-                    ForEach(unranked) { row in
-                        DeskRailRow(project: row, title: row.name, count: row.needs, isSelected: board.filter == row.name, lang: lang) {
-                            filter = board.filter == row.name ? nil : row.name
-                        }
+    private func strip(_ board: DeskBoard, desk: DeskFile, now: Date) -> some View {
+        HStack(spacing: 8) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    DeskProjectCell(
+                        project: nil,
+                        title: lang.t("desk.rail.all"),
+                        detail: lang.t("desk.rail.projects", board.projects.count),
+                        count: board.total,
+                        isSelected: board.filter == nil,
+                        help: ""
+                    ) { filter = nil }
+                    ForEach(board.projects) { row in
+                        DeskProjectCell(
+                            project: row,
+                            title: row.name,
+                            detail: "",
+                            count: row.needs,
+                            isSelected: board.filter == row.name,
+                            help: projectDetail(row)
+                        ) { filter = board.filter == row.name ? nil : row.name }
                     }
                 }
-                .padding(.bottom, Self.fadeHeight)
+                .padding(.trailing, 24)
             }
             .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .mask(Self.bottomFade)
+            .mask(
+                HStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 24)
+                }
+            )
             mergedThisWeek(desk, now: now)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(height: Self.stripHeight)
+    }
+
+    /// A project's numbers, as its cell's tooltip.
+    private func projectDetail(_ project: DeskBoard.ProjectRow) -> String {
+        Self.joined([
+            project.merged > 0 ? lang.t("desk.rail.merged", project.merged) : nil,
+            project.otherOpen > 0 ? lang.t("desk.rail.open", project.otherOpen) : nil,
+            project.needsYouPRs > 0 ? lang.t("desk.rail.needYou", project.needsYouPRs) : nil,
+            project.running > 0 ? lang.t("desk.rail.running", project.running) : nil,
+        ])
     }
 
     private func mergedThisWeek(_ desk: DeskFile, now: Date) -> some View {
         let counts = DeskWeek.counts(desk.merged, now: now)
         let total = counts.reduce(0, +)
         let top = max(counts.max() ?? 0, 1)
+        let barHeight = Self.stripHeight - 24
         return Button { onShowTab(.week) } label: {
-            VStack(spacing: 8) {
-                divider
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(lang.t("desk.rail.mergedWeek"))
-                            .font(.system(size: 11 + offset))
-                            .foregroundStyle(V6Palette.paper.opacity(0.6))
-                        Text("\(total)")
-                            .font(.system(size: 18 + offset, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(total > 0 ? green : V6Palette.paper.opacity(0.6))
-                    }
-                    Spacer(minLength: 8)
-                    HStack(alignment: .bottom, spacing: 2) {
-                        ForEach(Array(counts.enumerated()), id: \.offset) { _, count in
-                            RoundedRectangle(cornerRadius: 1.5)
-                                .fill(count > 0 ? green.opacity(0.8) : V6Palette.paper.opacity(0.16))
-                                .frame(width: 7, height: count > 0 ? max(5, 28 * CGFloat(count) / CGFloat(top)) : 2)
-                        }
-                    }
-                    .frame(height: 28, alignment: .bottom)
+            HStack(alignment: .center, spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(lang.t("desk.rail.mergedWeek"))
+                        .font(.system(size: 11 + offset))
+                        .foregroundStyle(V6Palette.paper.opacity(0.6))
+                        .lineLimit(1)
+                    Text("\(total)")
+                        .font(.system(size: 18 + offset, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(total > 0 ? green : V6Palette.paper.opacity(0.6))
                 }
+                .layoutPriority(1)
+                Spacer(minLength: 4)
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(Array(counts.enumerated()), id: \.offset) { _, count in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(count > 0 ? green.opacity(0.8) : V6Palette.paper.opacity(0.16))
+                            .frame(width: 7, height: count > 0 ? max(5, barHeight * CGFloat(count) / CGFloat(top)) : 2)
+                    }
+                }
+                .frame(height: barHeight, alignment: .bottom)
+                .fixedSize()
             }
+            .padding(.horizontal, 12)
+            .frame(width: Self.mergedWidth, height: Self.stripHeight)
+            .background(V6Palette.paper.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -284,69 +293,43 @@ struct DeskPanelView: View {
 
     // MARK: - Questions
 
-    private func questionsColumn(_ board: DeskBoard, desk: DeskFile, showsMenu: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            questionsHeading(board, showsMenu: showsMenu)
-            ScrollView(.vertical) {
-                questionRows(board, desk: desk)
-                    .padding(.bottom, Self.fadeHeight)
+    @ViewBuilder
+    private func questionsCard(_ board: DeskBoard, desk: DeskFile, limit: Int? = nil) -> some View {
+        DeskCard {
+            questionRows(board, desk: desk, limit: limit)
+            if let limit, board.questions.count > limit || showsAllQuestions {
+                Rectangle().fill(V6Palette.paper.opacity(0.06)).frame(height: 1)
+                Button { showsAllQuestions.toggle() } label: {
+                    Text(showsAllQuestions ? lang.t("desk.showFewer") : lang.t("desk.showAll", board.questions.count))
+                        .font(.system(size: 12 + offset, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(0.72))
+                        .frame(height: 30 + IslandTextScale.lineGrowth)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .mask(Self.bottomFade)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func questionsHeading(_ board: DeskBoard, showsMenu: Bool) -> some View {
-        let showsLegend = !showsMenu && board.filter == nil && board.questions.contains { $0.choices.count > 1 }
-        return ViewThatFits(in: .horizontal) {
-            if showsLegend {
-                questionsHeadingRow(board, showsMenu: showsMenu, showsLegend: true, shortSort: false)
-            }
-            questionsHeadingRow(board, showsMenu: showsMenu, showsLegend: false, shortSort: false)
-            questionsHeadingRow(board, showsMenu: showsMenu, showsLegend: false, shortSort: true)
+    private func questionsHeading(_ board: DeskBoard) -> some View {
+        ViewThatFits(in: .horizontal) {
+            questionsHeadingRow(board, shortSort: false)
+            questionsHeadingRow(board, shortSort: true)
         }
-        .frame(height: 26 + IslandTextScale.lineGrowth)
-        .padding(.bottom, 4)
+        .frame(height: Self.headingHeight)
     }
 
-    private func questionsHeadingRow(_ board: DeskBoard, showsMenu: Bool, showsLegend: Bool, shortSort: Bool) -> some View {
+    private func questionsHeadingRow(_ board: DeskBoard, shortSort: Bool) -> some View {
         HStack(alignment: .center, spacing: 8) {
             columnTitle(lang.t("desk.q.title"), count: board.questions.count)
-            if showsMenu {
-                projectMenu(board)
-            } else if let name = board.filter {
+            if let name = board.filter {
                 filterChip(name)
-            } else if showsLegend {
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkle").font(.system(size: 9 + offset, weight: .semibold))
-                    Text(lang.t("desk.q.suggestion"))
-                }
-                .font(.system(size: 11 + offset))
-                .foregroundStyle(V6Palette.paper.opacity(0.6))
-                .fixedSize()
             }
             Spacer(minLength: 8)
             if board.questions.count > 1 {
                 sortMenu(short: shortSort)
             }
         }
-    }
-
-    private func projectMenu(_ board: DeskBoard) -> some View {
-        Menu {
-            Button("\(lang.t("desk.rail.all"))  \(board.total)") { filter = nil }
-            Divider()
-            ForEach(board.projects) { row in
-                Button("\(row.name)  \(row.needs)") { filter = row.name }
-            }
-        } label: {
-            menuLabel(board.filter ?? lang.t("desk.rail.all"), filled: true)
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
     }
 
     private func filterChip(_ name: String) -> some View {
@@ -500,25 +483,69 @@ struct DeskPanelView: View {
 
     // MARK: - PRs and reviews
 
-    private func rightColumn(_ board: DeskBoard, desk: DeskFile, now: Date, twoLine: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            rightHeading(board, desk: desk, now: now)
-            ScrollView(.vertical) {
-                rightRows(board, desk: desk, twoLine: twoLine)
-                    .padding(.bottom, Self.fadeHeight)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .mask(Self.bottomFade)
-            rightFooter(desk)
+    private func sectionHeading(_ title: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            columnTitle(title, count: 0)
+            Text(detail)
+                .font(.system(size: 11.5 + offset))
+                .foregroundStyle(V6Palette.paper.opacity(0.6))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 0)
         }
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(height: Self.headingHeight)
     }
 
-    private func rightHeading(_ board: DeskBoard, desk: DeskFile, now: Date) -> some View {
-        HStack(alignment: .center, spacing: 6) {
-            columnTitle(lang.t("desk.prs.title"), count: board.pullRequestCount)
-            Spacer(minLength: 6)
+    private func reviewsHeading(_ board: DeskBoard, desk: DeskFile) -> some View {
+        sectionHeading(lang.t("desk.reviews.title"), detail: Self.joined([
+            board.reviews.isEmpty ? nil : lang.t("desk.reviews.shown", board.reviews.count),
+            desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
+        ]))
+    }
+
+    private func reviewsCard(_ board: DeskBoard) -> some View {
+        DeskCard {
+            if board.reviews.isEmpty {
+                quiet(lang.t("desk.reviews.none"))
+            }
+            cardRows(board.reviews)
+        }
+    }
+
+    private func pullRequestsHeading(_ board: DeskBoard, desk: DeskFile) -> some View {
+        let drafts = desk.myPrs.filter { $0.stage == "draft" }.count
+        return sectionHeading(lang.t("desk.prs.title"), detail: Self.joined([
+            board.pullRequestCount > 0 ? lang.t("desk.prs.needYou", board.pullRequestCount) : nil,
+            drafts > 0 ? lang.t("desk.prs.drafts", drafts) : nil,
+            desk.inReview > 0 ? lang.t("desk.footer.inReview", desk.inReview) : nil,
+        ]))
+    }
+
+    private func pullRequestsCard(_ board: DeskBoard, desk: DeskFile, now: Date) -> some View {
+        let items = board.merge + board.fix + board.other + Self.draftItems(desk, project: board.filter)
+        return VStack(alignment: .leading, spacing: 0) {
+            DeskCard {
+                if items.isEmpty {
+                    quiet(desk.inReview > 0 ? lang.t("desk.prs.noneInReview", desk.inReview) : lang.t("desk.prs.none"))
+                }
+                cardRows(items)
+            }
+            freshness(desk, now: now)
+        }
+    }
+
+    private func cardRows(_ items: [DeskItem]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+            if index > 0 {
+                Rectangle().fill(V6Palette.paper.opacity(0.06)).frame(height: 1)
+            }
+            DeskCardRow(item: item, lang: lang, canStartSessions: Self.canStartClaudeSessions, onOpen: onOpen, onReply: onReply)
+        }
+    }
+
+    /// When the file was written, and whether it is being rewritten or has gone stale.
+    private func freshness(_ desk: DeskFile, now: Date) -> some View {
+        HStack(spacing: 6) {
             if store.isRefreshing {
                 ProgressView().controlSize(.mini).tint(.white.opacity(0.6))
             }
@@ -534,69 +561,11 @@ struct DeskPanelView: View {
                     .lineLimit(1)
             }
         }
-        .frame(height: 26 + IslandTextScale.lineGrowth)
-        .padding(.bottom, 4)
+        .frame(height: Self.freshnessHeight)
+        .padding(.leading, 2)
     }
 
-    private func rightRows(_ board: DeskBoard, desk: DeskFile, twoLine: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if board.pullRequestCount == 0 {
-                quiet(desk.inReview > 0 ? lang.t("desk.prs.noneInReview", desk.inReview) : lang.t("desk.prs.none"))
-            }
-            pullRequestGroup(lang.t("desk.prs.merge"), board.merge, twoLine: twoLine)
-            pullRequestGroup(lang.t("desk.prs.fix"), board.fix, twoLine: twoLine)
-            pullRequestGroup(lang.t("desk.prs.other"), board.other, twoLine: twoLine)
-            divider.padding(.vertical, 10)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                columnTitle(lang.t("desk.reviews.title"), count: board.reviews.count)
-                if board.reviews.count > 1 {
-                    Text(lang.t(board.filter == nil ? "desk.reviews.oldestFirst" : "desk.reviews.allProjects"))
-                        .font(.system(size: 11 + offset))
-                        .foregroundStyle(V6Palette.paper.opacity(0.6))
-                        .lineLimit(1)
-                }
-            }
-            .padding(.bottom, 4)
-            if board.reviews.isEmpty {
-                quiet(lang.t("desk.reviews.none"))
-            }
-            ForEach(board.reviews) { item in
-                actionRow(item, twoLine: twoLine)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func pullRequestGroup(_ title: String, _ items: [DeskItem], twoLine: Bool) -> some View {
-        if !items.isEmpty {
-            groupLabel("\(title) · \(items.count)")
-            ForEach(items) { item in
-                actionRow(item, twoLine: twoLine)
-            }
-        }
-    }
-
-    private func actionRow(_ item: DeskItem, twoLine: Bool) -> some View {
-        DeskActionRow(item: item, twoLine: twoLine, lang: lang, canStartSessions: Self.canStartClaudeSessions, onOpen: onOpen)
-    }
-
-    @ViewBuilder
-    private func rightFooter(_ desk: DeskFile) -> some View {
-        let text = Self.joined([
-            desk.inReview > 0 ? lang.t("desk.footer.inReview", desk.inReview) : nil,
-            desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
-        ])
-        if !text.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                divider
-                Text(text)
-                    .font(.system(size: 11.5 + offset))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .lineLimit(1)
-            }
-            .padding(.top, 6)
-        }
-    }
+    static var freshnessHeight: CGFloat { 26 + IslandTextScale.lineGrowth }
 
     // MARK: - Needs you model
 
@@ -645,20 +614,58 @@ struct DeskPanelView: View {
             .sorted { ($0.element.rank, $0.offset) < ($1.element.rank, $1.offset) }
             .map(\.element.item)
         items += desk.reviews.map { review in
-            DeskItem(
+            let session = review.running == true ? nil : review.session
+            let stale = review.review?.stale == true
+            return DeskItem(
                 id: "review-\(review.url)",
                 kind: .review,
                 title: review.title,
                 meta: .review(ref: review.ref, author: review.author, hours: review.age.map { $0 * 24 }),
-                primary: review.running == true ? nil : reviewSessionURL(for: review).map { .init(verb: .review, url: $0) },
+                primary: review.running == true ? nil
+                    : reviewSessionURL(for: review).map { .init(verb: stale ? .rereview : .review, url: $0) },
                 more: (review.running == true ? reviewSessionURL(for: review).map { [DeskItem.Action(verb: .review, url: $0)] } ?? [] : [])
                     + (URL(string: review.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? []),
                 openURL: URL(string: review.url),
-                reviewing: review.running == true
+                choices: session?.sessionId == nil ? [] : Array(replyChoices(session?.choices).prefix(1)),
+                sessionId: session?.sessionId,
+                reviewing: review.running == true,
+                author: review.author,
+                result: review.review
             )
         }
         return items
     }
+
+    /// Drafts worth a row on the board: the ones ready to mark ready, then recently
+    /// touched ones no review pass has seen. The rest stay in the Drafts tab.
+    static func draftItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
+        let drafts = desk.myPrs.filter { $0.stage == "draft" && (project == nil || $0.project == project) }
+        func item(_ pr: DeskFile.MyPullRequest, _ reason: DeskItem.PullRequestAction, _ action: DeskItem.Action?) -> DeskItem {
+            DeskItem(
+                id: "draft-\(pr.url)",
+                kind: .pullRequest,
+                title: pr.title,
+                meta: .pullRequest(ref: pr.ref, reason: reason),
+                primary: action,
+                more: URL(string: pr.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
+                openURL: URL(string: pr.url),
+                project: pr.project,
+                idleDays: pr.idle
+            )
+        }
+        let ready = drafts.filter { $0.promote == true }.map { pr in
+            item(pr, .promote, DeskDraftsView.promoteSessionURL(prURL: pr.url).map { .init(verb: .promote, url: $0) })
+        }
+        let unreviewed = drafts
+            .filter { $0.promote != true && $0.review == nil && ($0.idle ?? .infinity) <= unreviewedDraftDays }
+            .sorted { ($0.idle ?? 0) < ($1.idle ?? 0) }
+            .prefix(unreviewedDraftCount)
+            .map { pr in item(pr, .unreviewedDraft, reviewSessionURL(prURL: pr.url).map { .init(verb: .review, url: $0) }) }
+        return ready + unreviewed
+    }
+
+    static let unreviewedDraftDays: Double = 2
+    static let unreviewedDraftCount = 3
 
     // MARK: - Helpers
 
@@ -682,8 +689,8 @@ struct DeskPanelView: View {
         case .merge: mergeSessionURL(prURL: url).map { .init(verb: .merge, url: $0) }
         case .fixChecks: fixChecksSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
         case .resolveConflict: resolveConflictSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
-        case .addressReview: addressSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
-        case .requestReview, .other: URL(string: url).map { .init(verb: .open, url: $0) }
+        case .addressReview: addressSessionURL(prURL: url).map { .init(verb: .addressFeedback, url: $0) }
+        case .requestReview, .promote, .unreviewedDraft, .other: URL(string: url).map { .init(verb: .open, url: $0) }
         }
     }
 
@@ -722,7 +729,11 @@ struct DeskPanelView: View {
 
     /// A new Claude Code session running `/pr-review` on the PR.
     static func reviewSessionURL(for review: DeskFile.Review) -> URL? {
-        gitHubPullRequestURL(review.url).flatMap { claudeSessionURL(prompt: "/pr-review \($0)") }
+        reviewSessionURL(prURL: review.url)
+    }
+
+    static func reviewSessionURL(prURL: String) -> URL? {
+        gitHubPullRequestURL(prURL).flatMap { claudeSessionURL(prompt: "/pr-review \($0)") }
     }
 
     /// A new Claude Code session that merges the PR only when every merge condition holds.
@@ -819,7 +830,7 @@ struct DeskPanelView: View {
         let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
         let errors = errorsHeight(errorCount)
         let board = DeskBoard(desk)
-        let heading = 30 + line
+        let heading = headingHeight
 
         let layout = Layout(width: width)
         var questions = heading
@@ -845,28 +856,21 @@ struct DeskPanelView: View {
             questions += fadeHeight
         }
 
-        let twoLine = layout == .pair
-        let row = 44 + 2 * line + (twoLine ? 17 + line : 0)
-        let groups = [board.merge, board.fix, board.other].filter { !$0.isEmpty }.count
-        var right = heading
-        right += board.pullRequestCount == 0 ? 30 + line : CGFloat(groups) * (24 + line) + CGFloat(board.pullRequestCount) * row
-        right += 21 + 24 + line
-        right += board.reviews.isEmpty ? 30 + line : CGFloat(board.reviews.count) * row
-        if desk.inReview > 0 || desk.reviewsMore > 0 { right += 32 + line }
-        right += fadeHeight
+        questions += 8
 
-        var rail = heading + 34 + line
-        rail += CGFloat(board.projects.count) * (36 + line)
-        if !board.ranked.isEmpty { rail += 24 + line }
-        if !board.ranked.isEmpty, !board.unranked.isEmpty { rail += 24 + line }
-        rail += 62 + line + fadeHeight
+        let reviews = headingHeight + 8
+            + (board.reviews.isEmpty ? 30 + line : board.reviews.reduce(0) { $0 + DeskCardRow.rowHeight(for: $1) })
+        let rows = board.pullRequestCount + draftItems(desk).count
+        let pullRequests = headingHeight + 8
+            + (rows == 0 ? 30 + line : CGFloat(rows) * (DeskCardRow.height + 1)) + freshnessHeight
 
         let body: CGFloat = switch layout {
-        case .columns: max(rail, questions, right)
-        case .pair: max(questions, right)
-        case .stack: questions + 21 + right
+        case .columns: max(questions, reviews, pullRequests)
+        case .pair: max(questions, reviews + sectionGap + pullRequests)
+        case .stack: questions + sectionGap + reviews + sectionGap + pullRequests
         }
-        return errors + 18 + min(body, boardMaxHeight)
+        let top = stripHeight + stripGap
+        return errors + 18 + top + min(body + fadeHeight, boardMaxHeight - top)
     }
 }
 
@@ -874,19 +878,19 @@ struct DeskItem: Identifiable, Equatable {
     enum Kind: Equatable { case question, pullRequest, review }
 
     enum Verb: Equatable {
-        case answer, merge, fix, review, open, addressFeedback, openOnGitHub, openSession
+        case answer, merge, fix, review, rereview, promote, open, addressFeedback, openOnGitHub, openSession
 
         /// Starts a new Claude Code session, so it needs a `claude://` handler.
         var startsSession: Bool {
             switch self {
-            case .merge, .fix, .review, .addressFeedback: true
+            case .merge, .fix, .review, .rereview, .promote, .addressFeedback: true
             case .answer, .open, .openOnGitHub, .openSession: false
             }
         }
     }
 
     enum PullRequestAction: Equatable {
-        case merge, fixChecks, resolveConflict, addressReview, requestReview, other
+        case merge, fixChecks, resolveConflict, addressReview, requestReview, promote, unreviewedDraft, other
 
         /// `desk.py`'s action labels.
         init(rawAction: String) {
@@ -904,7 +908,7 @@ struct DeskItem: Identifiable, Equatable {
             switch self {
             case .merge: 0
             case .fixChecks, .resolveConflict, .addressReview: 1
-            case .requestReview, .other: 2
+            case .requestReview, .promote, .unreviewedDraft, .other: 2
             }
         }
     }
@@ -936,6 +940,17 @@ struct DeskItem: Identifiable, Equatable {
     var idleDays: Double?
     /// A running session looks to be reviewing this PR, so Review moves to the menu.
     var reviewing = false
+    var author: String?
+    /// The last review pass on the PR, for a review request.
+    var result: DeskFile.ReviewResult?
+
+    /// The verb that ends the row; it is the one drawn filled.
+    var primaryFinishes: Bool {
+        switch primary?.verb {
+        case .merge, .promote: true
+        default: false
+        }
+    }
 
     /// How long the item has waited, when the file says.
     var ageHours: Double? {
@@ -967,90 +982,13 @@ extension DeskItem.Verb {
         case .merge: lang.t("desk.pr.merge")
         case .fix: lang.t("desk.verb.fix")
         case .review: lang.t("desk.review.start")
+        case .rereview: lang.t("desk.review.again")
+        case .promote: lang.t("desk.verb.promote")
         case .open: lang.t("desk.verb.open")
         case .addressFeedback: lang.t("desk.menu.address")
         case .openOnGitHub: lang.t("desk.menu.openGitHub")
         case .openSession: lang.t("desk.menu.openSession")
         }
-    }
-}
-
-/// One project in the rail: its name, how much of it needs you, and its PRs as one bar.
-private struct DeskRailRow: View {
-    let project: DeskBoard.ProjectRow?
-    let title: String
-    let count: Int
-    let isSelected: Bool
-    let lang: LanguageManager
-    let action: () -> Void
-
-    @State private var isHovering = false
-
-    private var offset: CGFloat { IslandTextScale.offset }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 6) {
-                    Text(title)
-                        .font(.system(size: 12.5 + offset, weight: .medium))
-                        .foregroundStyle(V6Palette.paper)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 4)
-                    if count > 0 {
-                        Text("\(count)")
-                            .font(.system(size: 12 + offset, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
-                    }
-                }
-                if let project {
-                    bar(project)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                V6Palette.paper.opacity(isSelected ? 0.1 : (isHovering ? 0.05 : 0)),
-                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .help(detail)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    /// The bar's numbers, as its tooltip.
-    private var detail: String {
-        guard let project else { return "" }
-        return DeskPanelView.joined([
-            project.merged > 0 ? lang.t("desk.rail.merged", project.merged) : nil,
-            project.otherOpen > 0 ? lang.t("desk.rail.open", project.otherOpen) : nil,
-            project.needsYouPRs > 0 ? lang.t("desk.rail.needYou", project.needsYouPRs) : nil,
-            project.running > 0 ? lang.t("desk.rail.running", project.running) : nil,
-        ])
-    }
-
-    private func bar(_ project: DeskBoard.ProjectRow) -> some View {
-        let parts: [(count: Int, color: Color)] = [
-            (project.merged, IslandDesignPalette.Status.completed),
-            (project.otherOpen, V6Palette.paper.opacity(0.3)),
-            (project.needsYouPRs, IslandDesignPalette.Status.waitingForAnswer),
-        ].filter { $0.count > 0 }
-        let total = max(1, parts.reduce(0) { $0 + $1.count })
-        return GeometryReader { geometry in
-            let usable = max(0, geometry.size.width - CGFloat(max(0, parts.count - 1)))
-            HStack(spacing: 1) {
-                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
-                    part.color.frame(width: usable * CGFloat(part.count) / CGFloat(total))
-                }
-            }
-        }
-        .frame(height: 4)
-        .background(V6Palette.paper.opacity(parts.isEmpty ? 0.1 : 0))
-        .clipShape(Capsule())
     }
 }
 
@@ -1169,100 +1107,7 @@ private struct DeskQuestionRow: View {
     }
 }
 
-/// A PR of yours or a review request: title, ref and reason, one verb.
-private struct DeskActionRow: View {
-    let item: DeskItem
-    let twoLine: Bool
-    let lang: LanguageManager
-    let canStartSessions: Bool
-    let onOpen: (URL) -> Void
-
-    @State private var isHovering = false
-
-    private var offset: CGFloat { IslandTextScale.offset }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(.system(size: 12.5 + offset))
-                    .foregroundStyle(V6Palette.paper)
-                    .lineLimit(twoLine ? 2 : 1)
-                    .truncationMode(.tail)
-                    .multilineTextAlignment(.leading)
-                metaText
-                    .font(.system(size: 11 + offset))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let primary = item.visiblePrimary(canStartSessions: canStartSessions) {
-                Button { onOpen(primary.url) } label: {
-                    Text(primary.verb.label(lang))
-                        .font(.system(size: 12 + offset, weight: .medium))
-                        .foregroundStyle(V6Palette.paper)
-                        .frame(minWidth: 44 + offset * 4)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(V6Palette.paper.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                }
-                .buttonStyle(.plain)
-            } else if item.reviewing {
-                Text(lang.t("desk.review.running"))
-                    .font(.system(size: 11.5 + offset))
-                    .foregroundStyle(V6Palette.paper.opacity(0.6))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(
-            V6Palette.paper.opacity(isHovering ? 0.05 : 0),
-            in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .padding(.horizontal, -8)
-        .contentShape(Rectangle())
-        .onHover { isHovering = $0 }
-        .help(item.title)
-        .onTapGesture {
-            if let url = item.openURL { onOpen(url) }
-        }
-        .contextMenu {
-            ForEach(Array(item.menuActions(canStartSessions: canStartSessions).enumerated()), id: \.offset) { _, action in
-                Button(action.verb.label(lang)) { onOpen(action.url) }
-            }
-        }
-    }
-
-    private var metaText: Text {
-        let mono = Font.system(size: 11 + offset, design: .monospaced)
-        switch item.meta {
-        case let .pullRequest(ref, reason):
-            return reason == .merge ? Text(ref).font(mono) : Text(ref).font(mono) + Text(" · " + reasonText(reason))
-        case let .review(ref, author, hours):
-            let rest = DeskPanelView.joined([author, hours.map { DeskPanelView.compactAge(hours: $0) }])
-            return Text(ref).font(mono) + Text(rest.isEmpty ? "" : " · " + rest)
-        case .question:
-            return Text("")
-        }
-    }
-
-    private func reasonText(_ reason: DeskItem.PullRequestAction) -> String {
-        switch reason {
-        case .merge: lang.t("desk.reason.merge")
-        case .fixChecks: lang.t("desk.reason.fixChecks")
-        case .resolveConflict: lang.t("desk.reason.conflict")
-        case .addressReview: lang.t("desk.reason.address")
-        case .requestReview: lang.t("desk.reason.requestReview")
-        case .other: lang.t("desk.reason.other")
-        }
-    }
-}
-
-/// A session's own reply choices as buttons of equal weight. The first is the
-/// session's suggestion and carries a sparkle.
+/// A session's own reply choices as pills. The first is the session's suggestion and is filled.
 struct DeskChoiceButtons: View {
     let choices: [String]
     let onPick: (String) -> Void
@@ -1270,22 +1115,7 @@ struct DeskChoiceButtons: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(choices.enumerated()), id: \.offset) { index, choice in
-                Button { onPick(choice) } label: {
-                    HStack(spacing: 4) {
-                        if index == 0, choices.count > 1 {
-                            Image(systemName: "sparkle")
-                                .font(.system(size: 9 + IslandTextScale.offset, weight: .semibold))
-                                .foregroundStyle(V6Palette.paper.opacity(0.72))
-                        }
-                        Text(choice).lineLimit(1)
-                    }
-                    .font(.system(size: 12 + IslandTextScale.offset, weight: .medium))
-                    .foregroundStyle(V6Palette.paper)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 4)
-                    .background(V6Palette.paper.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                }
-                .buttonStyle(.plain)
+                DeskPill(title: choice, filled: index == 0) { onPick(choice) }
             }
         }
     }

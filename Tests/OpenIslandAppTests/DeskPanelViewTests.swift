@@ -85,7 +85,7 @@ struct DeskPanelViewTests {
         """#)
         let items = DeskPanelView.needsYouItems(desk)
         #expect(items.map(\.title) == ["Push?", "Which env?", "Ready", "Broken", "Comments", "Needs reviewer", "Theirs"])
-        #expect(items.map { $0.primary?.verb } == [.answer, nil, .merge, .fix, .fix, .open, .review])
+        #expect(items.map { $0.primary?.verb } == [.answer, nil, .merge, .fix, .addressFeedback, .open, .review])
         #expect(items[3].meta == .pullRequest(ref: "w#2", reason: .fixChecks))
         #expect(items[4].more.map(\.verb) == [.openOnGitHub])
         #expect(items[2].more.map(\.verb) == [.addressFeedback, .openOnGitHub])
@@ -461,5 +461,62 @@ struct DeskPanelViewTests {
         #expect(DeskDraftsView.estimatedHeight(for: .loaded(desk), width: 600)
             > DeskDraftsView.estimatedHeight(for: .loaded(desk), width: 1200))
         #expect(DeskDraftsView.estimatedHeight(for: .missing, width: 1200) == 60)
+    }
+
+    @Test
+    @MainActor
+    func reviewRowsShowTheLastPassAndItsNextStep() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "reviews": [
+          {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Clean", "author": "kalin-sa", "age": 1,
+           "review": {"at": "t", "drafted": 0, "posted": 0, "comments": [], "stale": false},
+           "session": {"question": "Approve?", "choices": ["Approve and post", "Not yet"], "sessionId": "local_00000000-0000-4000-8000-000000000001"}},
+          {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Drafted", "author": "ymurenko", "age": 1,
+           "review": {"at": "t", "drafted": 4, "comments": [{"file": "a/b/consent.py", "line": "88", "claim": "One"},
+                                                           {"file": "routes.py", "line": "", "claim": "Two"}]}},
+          {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Moved on", "author": "x", "age": 1,
+           "review": {"at": "t", "drafted": 2, "comments": [{"file": "a.py", "claim": "Old"}], "stale": true}},
+          {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Running", "author": "x", "running": true,
+           "review": {"at": "t", "drafted": 1, "comments": [{"file": "a.py", "claim": "Old"}]}},
+          {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "New", "author": "x", "age": 1}]}
+        """#)
+        let lang = LanguageManager.shared
+        let items = DeskPanelView.needsYouItems(desk)
+        #expect(items.map { $0.primary?.verb } == [.review, .review, .rereview, nil, .review])
+        #expect(items[0].choices == ["Approve and post"])
+        #expect(items[0].sessionId == "local_00000000-0000-4000-8000-000000000001")
+        #expect(items.map { DeskCardRow.chip(for: $0, lang: lang)?.tone } == [.good, .needs, nil, .quiet, nil])
+        #expect(DeskCardRow.comments(for: items[1]).map(\.place) == ["consent.py:88", "routes.py"])
+        #expect(DeskCardRow.comments(for: items[2]).isEmpty)
+        #expect(DeskCardRow.comments(for: items[3]).isEmpty)
+        #expect(DeskCardRow.rowHeight(for: items[1]) > DeskCardRow.rowHeight(for: items[4]))
+    }
+
+    @Test
+    func boardListsDraftsToMarkReadyThenRecentUnreviewedOnes() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "myPrs": [
+          {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Old draft", "stage": "draft", "idle": 9},
+          {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Reviewed", "stage": "draft", "idle": 0.1, "review": {"at": "t"}},
+          {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Fresh", "stage": "draft", "idle": 1, "project": "P"},
+          {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Ready", "stage": "draft", "idle": 5, "promote": true},
+          {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Fresher", "stage": "draft", "idle": 0.2},
+          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Waiting", "stage": "waiting", "idle": 0.1}]}
+        """#)
+        let items = DeskPanelView.draftItems(desk)
+        #expect(items.map(\.title) == ["Ready", "Fresher", "Fresh"])
+        #expect(items.map { $0.primary?.verb } == [.promote, .review, .review])
+        #expect(items.map(\.primaryFinishes) == [true, false, false])
+        #expect(DeskPanelView.draftItems(desk, project: "P").map(\.title) == ["Fresh"])
+    }
+
+    @Test
+    func avatarInitialsComeFromTheLogin() {
+        #expect(DeskCardRow.initials("gordonduan8") == "GO")
+        #expect(DeskCardRow.initials("kalin-sa") == "KS")
+        #expect(DeskCardRow.initials("x") == "X")
+        #expect(DeskCardRow.initials("") == "?")
     }
 }

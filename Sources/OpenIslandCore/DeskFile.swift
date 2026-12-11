@@ -65,6 +65,24 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var session: ReviewSession?
         /// A running session is reviewing this PR.
         public var running: Bool?
+        public var review: ReviewResult?
+    }
+
+    /// The last pr-review pass on a PR.
+    public struct ReviewResult: Codable, Equatable, Sendable {
+        public struct Comment: Codable, Equatable, Sendable {
+            public var file: String
+            public var line: String?
+            public var claim: String
+        }
+
+        public var at: String?
+        /// Comments the pass drafted and has not posted.
+        public var drafted: Int?
+        public var posted: Int?
+        public var comments: [Comment]?
+        /// The PR has commits the pass did not see.
+        public var stale: Bool?
     }
 
     public struct ReviewSession: Codable, Equatable, Sendable {
@@ -87,6 +105,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var project: String?
         /// A draft whose promote summary is written.
         public var promote: Bool?
+        public var review: ReviewResult?
     }
 
     public struct MergedPullRequest: Codable, Equatable, Sendable {
