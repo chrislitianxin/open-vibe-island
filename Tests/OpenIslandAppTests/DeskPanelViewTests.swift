@@ -558,4 +558,40 @@ struct DeskPanelViewTests {
         #expect(narrow > wide)
         #expect(DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil, width: 1200, mode: .pullRequests) > 100)
     }
+
+    @Test
+    func weekChartsCountLastWeekAgesAndThePipeline() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = try #require(DeskFile.parseTimestamp("2026-12-11T12:00:00Z"))
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-11T12:00:00Z", "staleTotal": 4,
+         "merged": [
+          {"ref": "w#1", "url": "u1", "title": "This week", "mergedAt": "2026-12-10T09:00:00Z"},
+          {"ref": "w#2", "url": "u2", "title": "Last week", "mergedAt": "2026-12-03T09:00:00Z"},
+          {"ref": "w#3", "url": "u3", "title": "Last week too", "mergedAt": "2026-12-03T10:00:00Z"}],
+         "myPrs": [
+          {"ref": "w#4", "url": "u4", "title": "D", "stage": "draft"},
+          {"ref": "w#5", "url": "u5", "title": "W", "stage": "waiting"},
+          {"ref": "w#6", "url": "u6", "title": "F", "stage": "fix"},
+          {"ref": "w#7", "url": "u7", "title": "M", "stage": "merge"},
+          {"ref": "w#8", "url": "u8", "title": "D2", "stage": "draft"}]}
+        """#)
+        #expect(DeskWeek.counts(desk.merged, now: now, calendar: calendar).reduce(0, +) == 1)
+        #expect(DeskWeek.previousCounts(desk.merged, now: now, calendar: calendar) == [0, 0, 0, 0, 0, 2, 0])
+        let onlyThisWeek = DeskWeek.previousCounts(Array(desk.merged.prefix(1)), now: now, calendar: calendar)
+        #expect(onlyThisWeek == nil)
+        #expect(DeskWeek.ageBuckets([1, 23.9, 24, 71, 72, 167, 168, 400]) == [2, 2, 2, 2])
+        let pipeline = DeskWeek.Pipeline(desk)
+        let stages: [Int] = [pipeline.drafts, pipeline.stale, pipeline.inReview, pipeline.blocked, pipeline.ready]
+        #expect(stages == [2, 4, 1, 1, 1])
+        #expect(pipeline.top == 2)
+        #expect(DeskWeek.Headline(shipped: 3, projects: 2, waiting: 9) == .bottleneck(waiting: 9, shipped: 3))
+        #expect(DeskWeek.Headline(shipped: 3, projects: 2, waiting: 3) == .shipped(shipped: 3, projects: 2, waiting: 3))
+        #expect(DeskWeek.Headline(shipped: 0, projects: 0, waiting: 3) == .quiet(waiting: 3))
+        let lanes = DeskWeek.lanes(desk.merged, order: [], now: now, calendar: calendar)
+        #expect(DeskWeekView.shipped(lanes, cell: nil).map(\.pr.ref) == ["w#1"])
+        #expect(DeskWeekView.shipped(lanes, cell: .init(lane: "none", day: 0)).isEmpty)
+        #expect(DeskWeekView.shipped(lanes, cell: .init(lane: "none", day: nil)).count == 1)
+    }
 }

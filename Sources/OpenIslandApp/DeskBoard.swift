@@ -186,6 +186,66 @@ enum DeskWeek {
         return counts
     }
 
+    /// The seven days before the week, oldest first; nil when the file lists no merge from them.
+    static func previousCounts(_ merged: [DeskFile.MergedPullRequest], now: Date, calendar: Calendar = .current) -> [Int]? {
+        guard let before = calendar.date(byAdding: .day, value: -days, to: now) else { return nil }
+        let counts = counts(merged, now: before, calendar: calendar)
+        return counts.contains { $0 > 0 } ? counts : nil
+    }
+
+    /// Upper bounds in hours of the age buckets for what waits on the user; the last has none.
+    static let ageBounds: [Double] = [24, 72, 168]
+    /// The first bucket whose items have waited long enough to colour.
+    static let oldBucket = 2
+
+    static func ageBuckets(_ hours: [Double]) -> [Int] {
+        var buckets = Array(repeating: 0, count: ageBounds.count + 1)
+        for value in hours {
+            buckets[ageBounds.firstIndex { value < $0 } ?? ageBounds.count] += 1
+        }
+        return buckets
+    }
+
+    /// Where the user's open PRs sit.
+    struct Pipeline: Equatable {
+        var drafts = 0
+        var stale = 0
+        var inReview = 0
+        var blocked = 0
+        var ready = 0
+
+        init(_ desk: DeskFile) {
+            for pr in desk.myPrs {
+                switch pr.stage {
+                case "draft": drafts += 1
+                case "waiting": inReview += 1
+                case "fix": blocked += 1
+                case "merge": ready += 1
+                default: break
+                }
+            }
+            stale = desk.staleTotal
+        }
+
+        var top: Int { max(drafts, inReview, blocked, ready, 1) }
+    }
+
+    enum Headline: Equatable {
+        case bottleneck(waiting: Int, shipped: Int)
+        case shipped(shipped: Int, projects: Int, waiting: Int)
+        case quiet(waiting: Int)
+
+        init(shipped: Int, projects: Int, waiting: Int) {
+            if shipped == 0 {
+                self = .quiet(waiting: waiting)
+            } else if waiting > shipped {
+                self = .bottleneck(waiting: waiting, shipped: shipped)
+            } else {
+                self = .shipped(shipped: shipped, projects: projects, waiting: waiting)
+            }
+        }
+    }
+
     /// One lane per project in `order`, then projects the file does not list, then PRs in no project.
     /// A lane with no merge this week is kept only for a project in `order`.
     static func lanes(
