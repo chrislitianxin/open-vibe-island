@@ -65,11 +65,11 @@ extension AgentSession {
         let line = IslandTextScale.lineGrowth
         var height: CGFloat = 40 + line
         guard presence != .inactive else { return height }
-        if spotlightPromptLineText != nil { height += 17 + line }
         if spotlightActivityLineText != nil { height += 20 + line }
         if let subagents = claudeMetadata?.activeSubagents, !subagents.isEmpty {
-            height += 18 + line
-            height += CGFloat(subagents.count) * (18 + line)  // each subagent row (spacing 4 + text 14)
+            height += 10
+            height += CGFloat(subagents.count) * (18 + line)
+            height += CGFloat(subagents.filter { $0.summary?.isEmpty == false }.count) * (16 + line)
         }
         if let tasks = claudeMetadata?.activeTasks, !tasks.isEmpty {
             height += 17 + line
@@ -809,6 +809,8 @@ struct IslandPanelView: View {
                         sideInset: sessionListSideInset,
                         lang: model.lang,
                         desktop: model.desktopInfo(for: session),
+                        depth: section.depths[session.id] ?? 0,
+                        childCount: section.childCounts[session.id] ?? 0,
                         isWaitingOnUser: model.isWaitingOnUser(session),
                         waitingSince: model.waitingSince(session),
                         onApprove: { model.approvePermission(for: session.id, action: $0) },
@@ -1420,6 +1422,9 @@ private struct IslandSessionRow: View {
     var sideInset: CGFloat = 16
     var lang: LanguageManager = .shared
     var desktop: ClaudeDesktopSessionInfo?
+    /// Above zero for a session started from the row above it.
+    var depth = 0
+    var childCount = 0
     var isWaitingOnUser = false
     var waitingSince: Date?
     var onApprove: ((ApprovalAction) -> Void)?
@@ -1447,6 +1452,7 @@ private struct IslandSessionRow: View {
         let presence = isStaleCompleted
             ? .inactive
             : ((showsDetail && rawPresence == .inactive) ? .active : rawPresence)
+        let indent = CGFloat(min(depth, 3)) * Self.nestIndent
         return VStack(alignment: .leading, spacing: 0) {
             rowSummary(presence: presence, showsDetail: showsDetail)
 
@@ -1479,6 +1485,15 @@ private struct IslandSessionRow: View {
                 }
             }
         }
+        .padding(.leading, indent)
+        .overlay(alignment: .leading) {
+            if depth > 0 {
+                Rectangle()
+                    .fill(V6Palette.paper.opacity(0.16))
+                    .frame(width: 1.5)
+                    .padding(.leading, sideInset + indent - Self.nestIndent / 2)
+            }
+        }
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(rowFillColor(for: presence))
@@ -1509,6 +1524,11 @@ private struct IslandSessionRow: View {
         }
     }
 
+    static let nestIndent: CGFloat = 22
+
+    /// The list row drops the user's own last message; a notification card keeps it.
+    private var showsPromptLine: Bool { presentation == .notification }
+
     private func rowSummary(presence: IslandSessionPresence, showsDetail: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             if showsLeadingStatusIndicator {
@@ -1523,7 +1543,7 @@ private struct IslandSessionRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                if !isWaitingOnUser, showsDetail,
+                if showsPromptLine, !isWaitingOnUser, showsDetail,
                    let promptLine = summaryPromptLineText {
                     Text(promptLine)
                         .font(.system(size: 11.2 + IslandTextScale.offset, weight: .medium))
@@ -1536,13 +1556,21 @@ private struct IslandSessionRow: View {
             Spacer(minLength: 10)
 
             HStack(spacing: 6) {
-                agentBadge
+                if presentation == .notification {
+                    agentBadge
+                }
+                if depth > 0 {
+                    sideBadge(lang.t("island.session.subthread"))
+                }
+                if childCount > 0 {
+                    sideBadge(lang.t("island.session.subthreads", childCount))
+                }
                 if session.isRemote {
                     sideBadge("SSH")
                 }
                 if let pullRequest = desktop?.openPullRequest {
                     sideBadge(pullRequest.label)
-                } else if let terminalBadge = session.spotlightTerminalBadge {
+                } else if presentation == .notification, let terminalBadge = session.spotlightTerminalBadge {
                     sideBadge(terminalBadge)
                 }
                 if isWaitingOnUser, let waitingSince {
@@ -1581,7 +1609,8 @@ private struct IslandSessionRow: View {
             Text(activityLine)
                 .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
                 .foregroundStyle(activityColor(for: presence).opacity(0.94))
-                .lineLimit(2)
+                .lineLimit(presentation == .notification ? 2 : 1)
+                .truncationMode(.tail)
                 .padding(.leading, detailLeadingInset)
                 .padding(.trailing, sideInset)
                 .padding(.bottom, 10)
@@ -1590,42 +1619,48 @@ private struct IslandSessionRow: View {
         if let subagents = session.claudeMetadata?.activeSubagents,
            !subagents.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.triangle.branch")
-                        .font(.system(size: 9 + IslandTextScale.offset, weight: .medium))
-                    Text(lang.t("subagents.title", subagents.count))
-                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
-                }
-                .foregroundStyle(.cyan.opacity(0.8))
-
                 ForEach(subagents, id: \.agentID) { sub in
-                    HStack(spacing: 6) {
-                        Circle()
-                            .fill(sub.summary != nil
-                                ? IslandDesignPalette.Status.completed
-                                : IslandDesignPalette.Status.running)
-                            .frame(width: 6, height: 6)
-                        Text(sub.agentType ?? sub.agentID)
-                            .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(1)
-                        if let desc = sub.taskDescription {
-                            Text("(\(desc))")
-                                .font(.system(size: 10.5 + IslandTextScale.offset))
-                                .foregroundStyle(.white.opacity(0.5))
+                    let summary = sub.summary?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let isDone = sub.summary != nil
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Image(systemName: isDone ? "checkmark.circle.fill" : "arrow.triangle.branch")
+                                .font(.system(size: 9.5 + IslandTextScale.offset, weight: .medium))
+                                .foregroundStyle(isDone ? IslandDesignPalette.Status.completed : IslandDesignPalette.Status.running)
+                                .frame(width: 12)
+                            Text(sub.taskDescription ?? sub.agentType ?? sub.agentID)
+                                .font(.system(size: 11 + IslandTextScale.offset, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.82))
                                 .lineLimit(1)
-                        }
-                        Spacer(minLength: 0)
-                        if sub.summary != nil {
-                            Text(lang.t("subagents.completed"))
-                                .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.4))
-                        } else if let started = sub.startedAt {
-                            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                                Text(subagentElapsed(since: started, at: timeline.date))
+                                .truncationMode(.tail)
+                            if sub.taskDescription != nil, let type = sub.agentType {
+                                Text(type)
+                                    .font(.system(size: 10.5 + IslandTextScale.offset))
+                                    .foregroundStyle(.white.opacity(0.45))
+                                    .lineLimit(1)
+                                    .fixedSize()
+                            }
+                            Spacer(minLength: 0)
+                            if isDone {
+                                Text(lang.t("subagents.completed"))
                                     .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
                                     .foregroundStyle(.white.opacity(0.4))
+                            } else if let started = sub.startedAt {
+                                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                                    Text(subagentElapsed(since: started, at: timeline.date))
+                                        .font(.system(size: 10 + IslandTextScale.offset, weight: .medium))
+                                        .foregroundStyle(.white.opacity(0.4))
+                                }
                             }
+                        }
+                        if let summary, !summary.isEmpty {
+                            Text(summary.split(whereSeparator: \.isNewline).joined(separator: " "))
+                                .font(.system(size: 10.5 + IslandTextScale.offset))
+                                .foregroundStyle(.white.opacity(0.55))
+                                .lineLimit(1)
+                                .truncationMode(.tail)
+                                .padding(.leading, 18)
+                                .help(summary)
                         }
                     }
                 }

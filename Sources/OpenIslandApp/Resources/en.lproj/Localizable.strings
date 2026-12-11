@@ -225,8 +225,6 @@
 
 
 /* Island Panel - Subagents & Tasks */
-"subagents.title" = "Subagents (%lld)";
-"subagents.completed" = "Completed";
 "tasks.summary" = "Tasks (%lld completed, %lld in progress, %lld pending)";
 
 /* Island Panel - Question */
@@ -391,3 +389,6 @@
 "desk.track.note.pending" = "your review is not submitted";
 "desk.track.note.otherChanges" = "another reviewer requested changes";
 "desk.track.note.approvals" = "needs another approval";
+"island.session.subthread" = "sub-thread";
+"island.session.subthreads" = "%lld sub-threads";
+"subagents.completed" = "Done";

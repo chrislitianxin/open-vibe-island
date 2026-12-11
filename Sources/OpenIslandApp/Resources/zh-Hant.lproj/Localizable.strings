@@ -224,8 +224,6 @@
 "approval.alwaysAllow" = "始終允許（%@）";
 
 /* Island Panel - Subagents & Tasks */
-"subagents.title" = "子代理 (%lld)";
-"subagents.completed" = "完成";
 "tasks.summary" = "任務 (%lld 已完成, %lld 進行中, %lld 待處理)";
 
 /* Island Panel - Question */
@@ -390,3 +388,6 @@
 "desk.track.note.pending" = "你的審查尚未提交";
 "desk.track.note.otherChanges" = "其他審查者要求修改";
 "desk.track.note.approvals" = "還需要一個核准";
+"island.session.subthread" = "子對話";
+"island.session.subthreads" = "%lld 個子對話";
+"subagents.completed" = "完成";

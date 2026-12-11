@@ -225,8 +225,6 @@
 
 
 /* Island Panel - Subagents & Tasks */
-"subagents.title" = "子代理 (%lld)";
-"subagents.completed" = "完成";
 "tasks.summary" = "任务 (%lld 已完成, %lld 进行中, %lld 待处理)";
 
 /* Island Panel - Question */
@@ -391,3 +389,6 @@
 "desk.track.note.pending" = "你的评审尚未提交";
 "desk.track.note.otherChanges" = "其他评审者要求修改";
 "desk.track.note.approvals" = "还需要一个批准";
+"island.session.subthread" = "子会话";
+"island.session.subthreads" = "%lld 个子会话";
+"subagents.completed" = "完成";

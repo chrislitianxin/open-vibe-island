@@ -999,6 +999,19 @@ final class AppModel {
     }
 
     var islandSessionSections: [IslandSessionSection] {
+        let sessions = surfacedSessions
+        var byDesktopID: [String: String] = [:]
+        var parentDesktopID: [String: String] = [:]
+        for session in sessions {
+            guard let info = desktopInfo(for: session) else { continue }
+            byDesktopID[info.desktopSessionID] = session.id
+            if let parent = info.parentDesktopSessionID { parentDesktopID[session.id] = parent }
+        }
+        let parentOf = parentDesktopID.compactMapValues { byDesktopID[$0] }
+        return IslandSessionSection.nested(flatIslandSessionSections, parentOf: parentOf)
+    }
+
+    private var flatIslandSessionSections: [IslandSessionSection] {
         let sessions = sortIslandSessions(surfacedSessions)
         switch islandSessionGroup {
         case .none:
@@ -1079,7 +1092,7 @@ final class AppModel {
         return definitions.compactMap { definition in
             let list = sessions.filter(definition.include)
             guard !list.isEmpty else { return nil }
-            return IslandSessionSection(id: "state-\(definition.id)", title: definition.title, sessions: list)
+            return IslandSessionSection(id: "state-\(definition.id)", title: definition.title, sessions: list, isFolded: definition.id == "idle")
         }
     }
 

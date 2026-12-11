@@ -136,4 +136,44 @@ struct IslandSessionSection: Identifiable {
     let sessions: [AgentSession]
     /// Shows only its header until the user expands it.
     var isFolded = false
+    /// Nesting level of a session started from another one in the list; absent for a top-level row.
+    var depths: [String: Int] = [:]
+    /// How many sessions in the list were started from this one.
+    var childCounts: [String: Int] = [:]
+
+    /// Moves each session that has a listed parent to sit under it, in the parent's section.
+    static func nested(_ sections: [IslandSessionSection], parentOf: [String: String]) -> [IslandSessionSection] {
+        let all = sections.flatMap(\.sessions)
+        let ids = Set(all.map(\.id))
+        var children: [String: [AgentSession]] = [:]
+        var isChild = Set<String>()
+        for session in all {
+            guard let parent = parentOf[session.id], parent != session.id, ids.contains(parent) else { continue }
+            var ancestor = parentOf[parent], hops = 0, loops = false
+            while let current = ancestor, hops < 16 {
+                if current == session.id { loops = true; break }
+                ancestor = parentOf[current]
+                hops += 1
+            }
+            if loops { continue }
+            children[parent, default: []].append(session)
+            isChild.insert(session.id)
+        }
+        guard !isChild.isEmpty else { return sections }
+        return sections.compactMap { section in
+            var rows: [AgentSession] = []
+            var depths: [String: Int] = [:]
+            var counts: [String: Int] = [:]
+            func add(_ session: AgentSession, depth: Int) {
+                rows.append(session)
+                if depth > 0 { depths[session.id] = depth }
+                let kids = children[session.id] ?? []
+                if !kids.isEmpty { counts[session.id] = kids.count }
+                for kid in kids { add(kid, depth: depth + 1) }
+            }
+            for session in section.sessions where !isChild.contains(session.id) { add(session, depth: 0) }
+            guard !rows.isEmpty else { return nil }
+            return IslandSessionSection(id: section.id, title: section.title, sessions: rows, isFolded: section.isFolded, depths: depths, childCounts: counts)
+        }
+    }
 }
