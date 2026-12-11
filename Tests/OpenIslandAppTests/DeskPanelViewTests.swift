@@ -160,10 +160,13 @@ struct DeskPanelViewTests {
     }
 
     @Test
-    func tabBadgesCountWhatNeedsYouAndDraftsReadyToPromote() throws {
+    func tabBadgesCountQuestionsReviewsAndPullRequests() throws {
         let badges = DeskTabBadges(try Self.desk(Self.boardFixture))
-        #expect(badges.desk == 9)
-        #expect(badges.drafts == 1)
+        let desk = try Self.desk(Self.boardFixture)
+        #expect(badges.desk == desk.questions.count)
+        #expect(badges.reviews == desk.reviews.count)
+        #expect(badges.pullRequests == desk.prs.count)
+        #expect(badges.desk + badges.reviews + badges.pullRequests == 9)
         #expect(DeskTabBadges() == DeskTabBadges(try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z"}"#)))
     }
 
@@ -384,7 +387,7 @@ struct DeskPanelViewTests {
 
     @Test
     func boardHeightStopsAtTheCapAndTheNarrowLayoutStacks() throws {
-        let questions = (0..<40).map { #"{"hours": 1, "question": "Q\#($0)?"}"# }.joined(separator: ",")
+        let questions = (0..<40).map { #"{"hours": 1, "question": "Q\#($0)?", "project": "P\#($0)"}"# }.joined(separator: ",")
         let long = try Self.desk(#"{"schema": 1, "at": "2026-12-02T10:00:00Z", "questions": [\#(questions)]}"#)
         #expect(DeskPanelView.estimatedHeight(for: .loaded(long), producerError: nil, width: 1200) == 18 + DeskPanelView.boardMaxHeight)
         let small = try Self.desk(Self.boardFixture)
@@ -460,7 +463,7 @@ struct DeskPanelViewTests {
             > DeskWeekView.estimatedHeight(for: .loaded(empty), width: 1200, now: now))
         #expect(DeskDraftsView.estimatedHeight(for: .loaded(desk), width: 600)
             > DeskDraftsView.estimatedHeight(for: .loaded(desk), width: 1200))
-        #expect(DeskDraftsView.estimatedHeight(for: .missing, width: 1200) == 60)
+        #expect(DeskDraftsView.estimatedHeight(for: .missing, width: 1200) == 0)
     }
 
     @Test
@@ -494,7 +497,7 @@ struct DeskPanelViewTests {
     }
 
     @Test
-    func boardListsDraftsToMarkReadyThenRecentUnreviewedOnes() throws {
+    func myPullRequestsListRecentUnreviewedDraftsAndWhatWaitsOnReviewers() throws {
         let desk = try Self.desk(#"""
         {"schema": 1, "at": "2026-12-02T10:00:00Z",
          "myPrs": [
@@ -503,12 +506,16 @@ struct DeskPanelViewTests {
           {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Fresh", "stage": "draft", "idle": 1, "project": "P"},
           {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Ready", "stage": "draft", "idle": 5, "promote": true},
           {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Fresher", "stage": "draft", "idle": 0.2},
-          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Waiting", "stage": "waiting", "idle": 0.1}]}
+          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Waiting", "stage": "waiting", "idle": 0.1},
+          {"ref": "w#7", "url": "https://github.com/o/w/pull/7", "title": "Waiting longer", "stage": "waiting", "idle": 7, "project": "P"}]}
         """#)
         let items = DeskPanelView.draftItems(desk)
-        #expect(items.map(\.title) == ["Ready", "Fresher", "Fresh"])
-        #expect(items.map { $0.primary?.verb } == [.promote, .review, .review])
-        #expect(items.map(\.primaryFinishes) == [true, false, false])
+        #expect(items.map(\.title) == ["Fresher", "Fresh"])
+        #expect(items.map { $0.primary?.verb } == [.review, .review])
+        let waiting = DeskPanelView.inReviewItems(desk)
+        #expect(waiting.map(\.title) == ["Waiting longer", "Waiting"])
+        #expect(waiting.allSatisfy { $0.primary == nil && $0.pullRequestAction == .inReview })
+        #expect(DeskPanelView.inReviewItems(desk, project: "P").map(\.title) == ["Waiting longer"])
         #expect(DeskPanelView.draftItems(desk, project: "P").map(\.title) == ["Fresh"])
     }
 
@@ -518,5 +525,37 @@ struct DeskPanelViewTests {
         #expect(DeskCardRow.initials("kalin-sa") == "KS")
         #expect(DeskCardRow.initials("x") == "X")
         #expect(DeskCardRow.initials("") == "?")
+    }
+
+    @Test
+    func questionGroupsDealIntoColumnsInOrder() throws {
+        func group(_ name: String, _ count: Int) -> DeskBoard.QuestionGroup {
+            .init(project: name, items: (0..<count).map { index in
+                DeskItem(id: "\(name)-\(index)", kind: .question, title: "", meta: .question(project: name, session: nil, hours: 1), more: [])
+            })
+        }
+        let groups = [group("a", 6), group("b", 2), group("c", 8), group("d", 1), group("e", 4), group("f", 1)]
+        let columns = DeskPanelView.questionColumns(groups, count: 3)
+        #expect(columns.count == 3)
+        #expect(columns.flatMap { $0 }.map(\.project) == ["a", "b", "c", "d", "e", "f"])
+        #expect(DeskPanelView.questionColumns([group("a", 1)], count: 3).count == 1)
+        #expect(DeskPanelView.questionColumns([], count: 3).isEmpty)
+    }
+
+    @Test
+    func reviewedRowsAreTheOnesLeftToPost() throws {
+        let desk = try Self.desk(#"""
+        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+         "reviews": [
+          {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Clean", "review": {"at": "t", "drafted": 0}},
+          {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Moved on", "review": {"at": "t", "stale": true}},
+          {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Running", "running": true, "review": {"at": "t"}},
+          {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "New"}]}
+        """#)
+        #expect(DeskPanelView.needsYouItems(desk).filter(DeskPanelView.isReviewed).map(\.title) == ["Clean"])
+        let wide = DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil, width: 1200, mode: .reviews)
+        let narrow = DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil, width: 600, mode: .reviews)
+        #expect(narrow > wide)
+        #expect(DeskPanelView.estimatedHeight(for: .loaded(desk), producerError: nil, width: 1200, mode: .pullRequests) > 100)
     }
 }

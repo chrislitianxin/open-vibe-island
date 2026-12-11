@@ -88,7 +88,8 @@ enum IslandSessionStateIndicator: String, CaseIterable, Identifiable, Sendable {
 enum IslandPanelTab: String, Sendable {
     case sessions
     case desk
-    case drafts
+    case reviews
+    case pullRequests = "prs"
     case week
 }
 

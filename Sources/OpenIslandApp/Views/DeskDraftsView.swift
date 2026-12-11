@@ -1,8 +1,8 @@
 import OpenIslandCore
 import SwiftUI
 
-/// The Drafts tab: drafts whose promote summary is written, every draft by
-/// age, and the stale groups. Promote and Triage start a Claude Code session;
+/// The drafts half of the My PRs tab: drafts whose promote summary is written,
+/// every draft by age, and the stale groups. Promote and Triage start a Claude Code session;
 /// the app itself changes no PR.
 struct DeskDraftsView: View {
     static let maxHeight: CGFloat = 640
@@ -23,15 +23,7 @@ struct DeskDraftsView: View {
     var body: some View {
         GeometryReader { geometry in
             if case let .loaded(desk) = store.result {
-                VStack(alignment: .leading, spacing: 0) {
-                    DeskTabNotice(store: store, desk: desk, lang: lang, sideInset: sideInset)
-                    content(desk, wide: geometry.size.width >= 760)
-                        .padding(.horizontal, sideInset)
-                        .padding(.top, 8)
-                        .padding(.bottom, 10)
-                }
-            } else {
-                DeskTabNotice(store: store, desk: nil, lang: lang, sideInset: sideInset)
+                content(desk, wide: geometry.size.width >= 760)
             }
         }
     }
@@ -260,7 +252,7 @@ struct DeskDraftsView: View {
 
     static func estimatedHeight(for result: DeskLoadResult, width: CGFloat) -> CGFloat {
         let line = IslandTextScale.lineGrowth
-        guard case let .loaded(desk) = result else { return 60 }
+        guard case let .loaded(desk) = result else { return 0 }
         let heading = 30 + line
         let row = 44 + 2 * line
         let ready = heading + max(30 + line, CGFloat(DeskDrafts.ready(desk).count) * row)
@@ -269,7 +261,7 @@ struct DeskDraftsView: View {
             right += 21 + heading + CGFloat(min(desk.stale.count, shownStaleGroups)) * row + 24
         }
         let body = width >= 760 ? max(ready, right) : ready + 21 + right
-        return noticeHeight(desk) + 18 + min(body, maxHeight)
+        return min(body, maxHeight)
     }
 }
 

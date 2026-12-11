@@ -15,7 +15,7 @@ struct DeskPanelView: View {
     /// them would push every Merge and Review off the first screen.
     static let stackedQuestionCount = 6
     /// Questions a project heading shows before its "more" row.
-    static let groupQuestionCount = 3
+    static let groupQuestionCount = 4
     /// A wait this long turns its age amber.
     static let longWaitHours: Double = 48
 
@@ -28,6 +28,20 @@ struct DeskPanelView: View {
         }
     }
 
+    /// The three tabs this view draws from one `desk.json`.
+    enum Mode: Equatable {
+        case desk, reviews, pullRequests
+
+        init(_ tab: IslandPanelTab) {
+            self = switch tab {
+            case .reviews: .reviews
+            case .pullRequests: .pullRequests
+            case .desk, .sessions, .week: .desk
+            }
+        }
+    }
+
+    var mode: Mode = .desk
     var store: DeskStore
     var lang: LanguageManager
     var sideInset: CGFloat
@@ -110,38 +124,112 @@ struct DeskPanelView: View {
 
     // MARK: - Layouts
 
+    @ViewBuilder
     private func boardView(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
+        switch mode {
+        case .desk: deskBoard(board, desk: desk, now: now, layout: layout)
+        case .reviews: reviewsBoard(board, desk: desk, layout: layout)
+        case .pullRequests: pullRequestsBoard(board, desk: desk, now: now, layout: layout)
+        }
+    }
+
+    private func deskBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
         VStack(alignment: .leading, spacing: Self.stripGap) {
             strip(board, desk: desk, now: now)
-            switch layout {
-            case .columns:
-                HStack(alignment: .top, spacing: Self.columnGap) {
-                    column { questionsHeading(board) } rows: { questionsCard(board, desk: desk) }
-                    column { reviewsHeading(board, desk: desk) } rows: { reviewsCard(board) }
-                    column { pullRequestsHeading(board, desk: desk) } rows: { pullRequestsCard(board, desk: desk, now: now) }
-                }
-            case .pair:
-                HStack(alignment: .top, spacing: Self.columnGap) {
-                    column { questionsHeading(board) } rows: { questionsCard(board, desk: desk) }
-                    scrolling {
-                        VStack(alignment: .leading, spacing: 0) {
-                            reviewsHeading(board, desk: desk)
-                            reviewsCard(board)
-                            pullRequestsHeading(board, desk: desk).padding(.top, Self.sectionGap)
-                            pullRequestsCard(board, desk: desk, now: now)
-                        }
-                    }
-                }
-            case .stack:
+            if layout == .stack || board.questions.isEmpty {
                 scrolling {
                     VStack(alignment: .leading, spacing: 0) {
                         questionsHeading(board)
                         questionsCard(board, desk: desk, limit: showsAllQuestions ? nil : Self.stackedQuestionCount)
-                        reviewsHeading(board, desk: desk).padding(.top, Self.sectionGap)
-                        reviewsCard(board)
-                        pullRequestsHeading(board, desk: desk).padding(.top, Self.sectionGap)
-                        pullRequestsCard(board, desk: desk, now: now)
                     }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    questionsHeading(board)
+                    HStack(alignment: .top, spacing: Self.columnGap) {
+                        let columns = Self.questionColumns(board.questionGroups(), count: layout == .columns ? 3 : 2)
+                        ForEach(Array(columns.enumerated()), id: \.offset) { _, groups in
+                            scrolling {
+                                DeskCard { questionGroupRows(groups, board: board) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Project groups dealt into columns in order, so each column holds about the same number of rows.
+    static func questionColumns(_ groups: [DeskBoard.QuestionGroup], count: Int) -> [[DeskBoard.QuestionGroup]] {
+        let weight: (DeskBoard.QuestionGroup) -> Int = { min($0.items.count, groupQuestionCount) + 1 }
+        let target = Double(groups.reduce(0) { $0 + weight($1) }) / Double(max(1, count))
+        var columns: [[DeskBoard.QuestionGroup]] = [[]]
+        var filled = 0.0
+        for group in groups {
+            let size = Double(weight(group))
+            if columns.count < count, !columns[columns.count - 1].isEmpty, filled + size / 2 > target {
+                columns.append([])
+                filled = 0
+            }
+            columns[columns.count - 1].append(group)
+            filled += size
+        }
+        return columns.filter { !$0.isEmpty }
+    }
+
+    private func reviewsBoard(_ board: DeskBoard, desk: DeskFile, layout: Layout) -> some View {
+        let ready = board.reviews.filter(Self.isReviewed)
+        let waiting = board.reviews.filter { !Self.isReviewed($0) }
+        let readyHeading = sectionHeading(lang.t("desk.reviews.ready"), detail: ready.isEmpty ? "" : lang.t("desk.reviews.ready.detail", ready.count))
+        let waitingHeading = sectionHeading(lang.t("desk.reviews.title"), detail: Self.joined([
+            waiting.isEmpty ? nil : lang.t("desk.reviews.oldest", waiting.count),
+            desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
+        ]))
+        return Group {
+            if layout == .stack {
+                scrolling {
+                    VStack(alignment: .leading, spacing: 0) {
+                        readyHeading
+                        reviewsCard(ready, empty: lang.t("desk.reviews.ready.none"))
+                        waitingHeading.padding(.top, Self.sectionGap)
+                        reviewsCard(waiting, empty: lang.t("desk.reviews.none"))
+                    }
+                }
+            } else {
+                HStack(alignment: .top, spacing: Self.columnGap) {
+                    column { waitingHeading } rows: { reviewsCard(waiting, empty: lang.t("desk.reviews.none")) }
+                    column { readyHeading } rows: { reviewsCard(ready, empty: lang.t("desk.reviews.ready.none")) }
+                }
+            }
+        }
+    }
+
+    /// A review whose last pass still matches the PR: what is left is to post it.
+    static func isReviewed(_ item: DeskItem) -> Bool {
+        item.result != nil && item.result?.stale != true && !item.reviewing
+    }
+
+    private func pullRequestsBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
+        let mine = scrolling {
+            VStack(alignment: .leading, spacing: 0) {
+                pullRequestsHeading(board, desk: desk)
+                pullRequestsCard(board, desk: desk)
+                inReviewHeading(desk).padding(.top, Self.sectionGap)
+                inReviewCard(desk, project: board.filter)
+                freshness(desk, now: now)
+            }
+        }
+        let drafts = DeskDraftsView(store: store, lang: lang, sideInset: 0, onOpen: onOpen)
+        return Group {
+            if layout == .stack {
+                VStack(alignment: .leading, spacing: Self.sectionGap) {
+                    mine
+                    drafts
+                }
+            } else {
+                HStack(alignment: .top, spacing: Self.columnGap) {
+                    mine
+                    drafts
                 }
             }
         }
@@ -215,7 +303,7 @@ struct DeskPanelView: View {
                         project: nil,
                         title: lang.t("desk.rail.all"),
                         detail: lang.t("desk.rail.projects", board.projects.count),
-                        count: board.total,
+                        count: board.total - board.reviews.count,
                         isSelected: board.filter == nil,
                         help: ""
                     ) { filter = nil }
@@ -380,9 +468,15 @@ struct DeskPanelView: View {
         } else if board.questions.isEmpty {
             quiet(board.filter.map { lang.t("desk.q.noneInProject", $0) } ?? lang.t("desk.q.none"))
         } else {
-            let grouped = Self.groupsQuestions(board, sort: sort)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(board.questionGroups(limit: limit)) { group in
+            questionGroupRows(board.questionGroups(limit: limit), board: board)
+        }
+    }
+
+    private func questionGroupRows(_ groups: [DeskBoard.QuestionGroup], board: DeskBoard) -> some View {
+        let grouped = Self.groupsQuestions(board, sort: sort)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(groups) { group in
+                Group {
                     if grouped {
                         questionGroupHeading(group, board: board)
                     }
@@ -460,7 +554,7 @@ struct DeskPanelView: View {
             HStack(spacing: 8) {
                 quietButton(lang.t("desk.caughtUp.sessions")) { onShowTab(.sessions) }
                 if !DeskDrafts.ready(desk).isEmpty {
-                    quietButton(lang.t("desk.caughtUp.promote")) { onShowTab(.drafts) }
+                    quietButton(lang.t("desk.caughtUp.promote")) { onShowTab(.pullRequests) }
                 }
             }
             .padding(.top, 8)
@@ -496,41 +590,40 @@ struct DeskPanelView: View {
         .frame(height: Self.headingHeight)
     }
 
-    private func reviewsHeading(_ board: DeskBoard, desk: DeskFile) -> some View {
-        sectionHeading(lang.t("desk.reviews.title"), detail: Self.joined([
-            board.reviews.isEmpty ? nil : lang.t("desk.reviews.shown", board.reviews.count),
-            desk.reviewsMore > 0 ? lang.t("desk.footer.moreReviews", desk.reviewsMore) : nil,
-        ]))
-    }
-
-    private func reviewsCard(_ board: DeskBoard) -> some View {
+    private func reviewsCard(_ items: [DeskItem], empty: String) -> some View {
         DeskCard {
-            if board.reviews.isEmpty {
-                quiet(lang.t("desk.reviews.none"))
+            if items.isEmpty {
+                quiet(empty)
             }
-            cardRows(board.reviews)
+            cardRows(items)
         }
     }
 
     private func pullRequestsHeading(_ board: DeskBoard, desk: DeskFile) -> some View {
-        let drafts = desk.myPrs.filter { $0.stage == "draft" }.count
-        return sectionHeading(lang.t("desk.prs.title"), detail: Self.joined([
-            board.pullRequestCount > 0 ? lang.t("desk.prs.needYou", board.pullRequestCount) : nil,
-            drafts > 0 ? lang.t("desk.prs.drafts", drafts) : nil,
-            desk.inReview > 0 ? lang.t("desk.footer.inReview", desk.inReview) : nil,
-        ]))
+        sectionHeading(lang.t("desk.prs.needsYou"), detail: board.pullRequestCount > 0 ? "\(board.pullRequestCount)" : "")
     }
 
-    private func pullRequestsCard(_ board: DeskBoard, desk: DeskFile, now: Date) -> some View {
+    private func pullRequestsCard(_ board: DeskBoard, desk: DeskFile) -> some View {
         let items = board.merge + board.fix + board.other + Self.draftItems(desk, project: board.filter)
-        return VStack(alignment: .leading, spacing: 0) {
-            DeskCard {
-                if items.isEmpty {
-                    quiet(desk.inReview > 0 ? lang.t("desk.prs.noneInReview", desk.inReview) : lang.t("desk.prs.none"))
-                }
-                cardRows(items)
+        return DeskCard {
+            if items.isEmpty {
+                quiet(lang.t("desk.prs.none"))
             }
-            freshness(desk, now: now)
+            cardRows(items)
+        }
+    }
+
+    private func inReviewHeading(_ desk: DeskFile) -> some View {
+        sectionHeading(lang.t("desk.prs.inReview"), detail: lang.t("desk.prs.inReview.detail"))
+    }
+
+    private func inReviewCard(_ desk: DeskFile, project: String?) -> some View {
+        let items = Self.inReviewItems(desk, project: project)
+        return DeskCard {
+            if items.isEmpty {
+                quiet(lang.t("desk.prs.inReview.none"))
+            }
+            cardRows(items)
         }
     }
 
@@ -636,32 +729,38 @@ struct DeskPanelView: View {
         return items
     }
 
-    /// Drafts worth a row on the board: the ones ready to mark ready, then recently
-    /// touched ones no review pass has seen. The rest stay in the Drafts tab.
+    /// Recently touched drafts no review pass has seen. Every other draft is in the drafts half of the tab.
     static func draftItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
-        let drafts = desk.myPrs.filter { $0.stage == "draft" && (project == nil || $0.project == project) }
-        func item(_ pr: DeskFile.MyPullRequest, _ reason: DeskItem.PullRequestAction, _ action: DeskItem.Action?) -> DeskItem {
-            DeskItem(
-                id: "draft-\(pr.url)",
-                kind: .pullRequest,
-                title: pr.title,
-                meta: .pullRequest(ref: pr.ref, reason: reason),
-                primary: action,
-                more: URL(string: pr.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
-                openURL: URL(string: pr.url),
-                project: pr.project,
-                idleDays: pr.idle
-            )
-        }
-        let ready = drafts.filter { $0.promote == true }.map { pr in
-            item(pr, .promote, DeskDraftsView.promoteSessionURL(prURL: pr.url).map { .init(verb: .promote, url: $0) })
-        }
-        let unreviewed = drafts
+        desk.myPrs
+            .filter { $0.stage == "draft" && (project == nil || $0.project == project) }
             .filter { $0.promote != true && $0.review == nil && ($0.idle ?? .infinity) <= unreviewedDraftDays }
             .sorted { ($0.idle ?? 0) < ($1.idle ?? 0) }
             .prefix(unreviewedDraftCount)
-            .map { pr in item(pr, .unreviewedDraft, reviewSessionURL(prURL: pr.url).map { .init(verb: .review, url: $0) }) }
-        return ready + unreviewed
+            .map { pr in
+                ownItem(pr, .unreviewedDraft, reviewSessionURL(prURL: pr.url).map { .init(verb: .review, url: $0) })
+            }
+    }
+
+    /// Your PRs that wait on reviewers, longest idle first.
+    static func inReviewItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
+        desk.myPrs
+            .filter { $0.stage == "waiting" && (project == nil || $0.project == project) }
+            .sorted { ($0.idle ?? 0) > ($1.idle ?? 0) }
+            .map { ownItem($0, .inReview, nil) }
+    }
+
+    private static func ownItem(_ pr: DeskFile.MyPullRequest, _ reason: DeskItem.PullRequestAction, _ action: DeskItem.Action?) -> DeskItem {
+        DeskItem(
+            id: "own-\(pr.url)",
+            kind: .pullRequest,
+            title: pr.title,
+            meta: .pullRequest(ref: pr.ref, reason: reason),
+            primary: action,
+            more: URL(string: pr.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
+            openURL: URL(string: pr.url),
+            project: pr.project,
+            idleDays: pr.idle
+        )
     }
 
     static let unreviewedDraftDays: Double = 2
@@ -690,7 +789,7 @@ struct DeskPanelView: View {
         case .fixChecks: fixChecksSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
         case .resolveConflict: resolveConflictSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
         case .addressReview: addressSessionURL(prURL: url).map { .init(verb: .addressFeedback, url: $0) }
-        case .requestReview, .promote, .unreviewedDraft, .other: URL(string: url).map { .init(verb: .open, url: $0) }
+        case .requestReview, .unreviewedDraft, .inReview, .other: URL(string: url).map { .init(verb: .open, url: $0) }
         }
     }
 
@@ -821,7 +920,7 @@ struct DeskPanelView: View {
 
     /// Rough height for the panel window, which is sized before SwiftUI lays
     /// out. The columns scroll on their own past `boardMaxHeight`.
-    static func estimatedHeight(for result: DeskLoadResult, producerError: String?, width: CGFloat) -> CGFloat {
+    static func estimatedHeight(for result: DeskLoadResult, producerError: String?, width: CGFloat, mode: Mode = .desk) -> CGFloat {
         let line = IslandTextScale.lineGrowth
         guard case let .loaded(desk) = result else {
             let noticeHeight: CGFloat = if case .unreadable = result { 120 } else { 60 }
@@ -830,47 +929,51 @@ struct DeskPanelView: View {
         let errorCount = desk.errors.count + (producerError == nil ? 0 : 1)
         let errors = errorsHeight(errorCount)
         let board = DeskBoard(desk)
-        let heading = headingHeight
-
         let layout = Layout(width: width)
-        var questions = heading
-        if board.total == 0 {
-            questions += 150 + 2 * line
-        } else if board.questions.isEmpty {
-            questions += 30 + line
-        } else {
-            let shown = layout == .stack ? Array(board.questions.prefix(stackedQuestionCount)) : board.questions
-            if shown.count < board.questions.count { questions += 30 + line }
+        let empty = 30 + line
+        func cardHeight(_ items: [DeskItem]) -> CGFloat {
+            8 + (items.isEmpty ? empty : items.reduce(0) { $0 + DeskCardRow.rowHeight(for: $1) })
+        }
+
+        switch mode {
+        case .desk:
             let row: (DeskItem) -> CGFloat = { item in
                 17 + 17 + 2 * line + (item.choices.isEmpty && item.primary == nil ? 0 : 32 + line) + 1
             }
-            if groupsQuestions(board, sort: .rankedOldest) {
-                for group in board.questionGroups(limit: shown.count) {
-                    questions += groupHeadingHeight + 6
-                    questions += group.items.prefix(groupQuestionCount).reduce(0) { $0 + row($1) }
-                    if group.items.count > groupQuestionCount { questions += groupMoreHeight }
+            func groupsHeight(_ groups: [DeskBoard.QuestionGroup]) -> CGFloat {
+                groups.reduce(8) { total, group in
+                    total + groupHeadingHeight + 6
+                        + group.items.prefix(groupQuestionCount).reduce(0) { $0 + row($1) }
+                        + (group.items.count > groupQuestionCount ? groupMoreHeight : 0)
                 }
-            } else {
-                questions += shown.reduce(0) { $0 + row($1) }
             }
-            questions += fadeHeight
+            var questions = headingHeight
+            if board.total == 0 {
+                questions += 150 + 2 * line
+            } else if board.questions.isEmpty {
+                questions += empty + 8
+            } else if layout == .stack {
+                questions += groupsHeight(board.questionGroups(limit: stackedQuestionCount))
+                if board.questions.count > stackedQuestionCount { questions += 31 + line }
+            } else {
+                let columns = questionColumns(board.questionGroups(), count: layout == .columns ? 3 : 2)
+                questions += columns.map(groupsHeight).max() ?? 0
+            }
+            let top = stripHeight + stripGap
+            return errors + 18 + top + min(questions + fadeHeight, boardMaxHeight - top)
+        case .reviews:
+            let ready = headingHeight + cardHeight(board.reviews.filter(isReviewed))
+            let waiting = headingHeight + cardHeight(board.reviews.filter { !isReviewed($0) })
+            let body = layout == .stack ? ready + sectionGap + waiting : max(ready, waiting)
+            return errors + 18 + min(body + fadeHeight, boardMaxHeight)
+        case .pullRequests:
+            let needs = board.merge + board.fix + board.other + draftItems(desk)
+            let mine = headingHeight + cardHeight(needs) + sectionGap + headingHeight + cardHeight(inReviewItems(desk))
+                + freshnessHeight + fadeHeight
+            let drafts = DeskDraftsView.estimatedHeight(for: result, width: layout == .stack ? width : width / 2)
+            let body = layout == .stack ? mine + sectionGap + drafts : max(mine, drafts)
+            return errors + 18 + min(body, boardMaxHeight)
         }
-
-        questions += 8
-
-        let reviews = headingHeight + 8
-            + (board.reviews.isEmpty ? 30 + line : board.reviews.reduce(0) { $0 + DeskCardRow.rowHeight(for: $1) })
-        let rows = board.pullRequestCount + draftItems(desk).count
-        let pullRequests = headingHeight + 8
-            + (rows == 0 ? 30 + line : CGFloat(rows) * (DeskCardRow.height + 1)) + freshnessHeight
-
-        let body: CGFloat = switch layout {
-        case .columns: max(questions, reviews, pullRequests)
-        case .pair: max(questions, reviews + sectionGap + pullRequests)
-        case .stack: questions + sectionGap + reviews + sectionGap + pullRequests
-        }
-        let top = stripHeight + stripGap
-        return errors + 18 + top + min(body + fadeHeight, boardMaxHeight - top)
     }
 }
 
@@ -878,19 +981,19 @@ struct DeskItem: Identifiable, Equatable {
     enum Kind: Equatable { case question, pullRequest, review }
 
     enum Verb: Equatable {
-        case answer, merge, fix, review, rereview, promote, open, addressFeedback, openOnGitHub, openSession
+        case answer, merge, fix, review, rereview, open, addressFeedback, openOnGitHub, openSession
 
         /// Starts a new Claude Code session, so it needs a `claude://` handler.
         var startsSession: Bool {
             switch self {
-            case .merge, .fix, .review, .rereview, .promote, .addressFeedback: true
+            case .merge, .fix, .review, .rereview, .addressFeedback: true
             case .answer, .open, .openOnGitHub, .openSession: false
             }
         }
     }
 
     enum PullRequestAction: Equatable {
-        case merge, fixChecks, resolveConflict, addressReview, requestReview, promote, unreviewedDraft, other
+        case merge, fixChecks, resolveConflict, addressReview, requestReview, unreviewedDraft, inReview, other
 
         /// `desk.py`'s action labels.
         init(rawAction: String) {
@@ -908,7 +1011,7 @@ struct DeskItem: Identifiable, Equatable {
             switch self {
             case .merge: 0
             case .fixChecks, .resolveConflict, .addressReview: 1
-            case .requestReview, .promote, .unreviewedDraft, .other: 2
+            case .requestReview, .unreviewedDraft, .inReview, .other: 2
             }
         }
     }
@@ -946,10 +1049,7 @@ struct DeskItem: Identifiable, Equatable {
 
     /// The verb that ends the row; it is the one drawn filled.
     var primaryFinishes: Bool {
-        switch primary?.verb {
-        case .merge, .promote: true
-        default: false
-        }
+        primary?.verb == .merge
     }
 
     /// How long the item has waited, when the file says.
@@ -983,7 +1083,6 @@ extension DeskItem.Verb {
         case .fix: lang.t("desk.verb.fix")
         case .review: lang.t("desk.review.start")
         case .rereview: lang.t("desk.review.again")
-        case .promote: lang.t("desk.verb.promote")
         case .open: lang.t("desk.verb.open")
         case .addressFeedback: lang.t("desk.menu.address")
         case .openOnGitHub: lang.t("desk.menu.openGitHub")
@@ -1121,16 +1220,18 @@ struct DeskChoiceButtons: View {
     }
 }
 
-/// Amber counts on the tab bar: what needs you, and drafts ready to promote.
+/// Amber counts on the tab bar: questions, review requests, and your PRs that need you.
 struct DeskTabBadges: Equatable {
     var desk = 0
-    var drafts = 0
+    var reviews = 0
+    var pullRequests = 0
 
     init() {}
 
     init(_ desk: DeskFile) {
-        self.desk = DeskPanelView.needsYouItems(desk).count
-        drafts = DeskDrafts.ready(desk).count
+        self.desk = desk.questions.count
+        reviews = desk.reviews.count
+        pullRequests = desk.prs.count
     }
 }
 

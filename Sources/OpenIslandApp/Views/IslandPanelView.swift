@@ -465,7 +465,8 @@ struct IslandPanelView: View {
         return HStack(spacing: 2) {
             panelTabButton(.sessions, title: lang.t("island.panelTab.sessions"), badge: 0)
             panelTabButton(.desk, title: lang.t("island.panelTab.desk"), badge: badges.desk)
-            panelTabButton(.drafts, title: lang.t("island.panelTab.drafts"), badge: badges.drafts)
+            panelTabButton(.reviews, title: lang.t("island.panelTab.reviews"), badge: badges.reviews)
+            panelTabButton(.pullRequests, title: lang.t("island.panelTab.prs"), badge: badges.pullRequests)
             panelTabButton(.week, title: lang.t("island.panelTab.week"), badge: 0)
         }
         .padding(2)
@@ -498,13 +499,6 @@ struct IslandPanelView: View {
             VStack(spacing: 0) {
                 panelTabSwitch
                 switch model.islandPanelTab {
-                case .drafts:
-                    DeskDraftsView(
-                        store: model.desk,
-                        lang: lang,
-                        sideInset: sessionListSideInset,
-                        onOpen: { model.openDeskLink($0) }
-                    )
                 case .week:
                     DeskWeekView(
                         store: model.desk,
@@ -512,8 +506,9 @@ struct IslandPanelView: View {
                         sideInset: sessionListSideInset,
                         onOpen: { model.openDeskLink($0) }
                     )
-                case .desk, .sessions:
+                case .desk, .reviews, .pullRequests, .sessions:
                     DeskPanelView(
+                        mode: DeskPanelView.Mode(model.islandPanelTab),
                         store: model.desk,
                         lang: lang,
                         sideInset: sessionListSideInset,

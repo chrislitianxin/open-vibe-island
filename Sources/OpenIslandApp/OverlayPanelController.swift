@@ -544,14 +544,13 @@ final class OverlayPanelController {
             return sessionTabHeight(for: model)
         }
         let tab: CGFloat = switch model.islandPanelTab {
-        case .desk:
+        case .desk, .reviews, .pullRequests:
             DeskPanelView.estimatedHeight(
                 for: model.desk.result,
                 producerError: model.desk.lastProducerError,
-                width: width
+                width: width,
+                mode: DeskPanelView.Mode(model.islandPanelTab)
             )
-        case .drafts:
-            DeskDraftsView.estimatedHeight(for: model.desk.result, width: width)
         case .week:
             DeskWeekView.estimatedHeight(for: model.desk.result, width: width)
         case .sessions:
