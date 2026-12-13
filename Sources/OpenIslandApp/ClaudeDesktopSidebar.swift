@@ -28,6 +28,8 @@ struct ClaudeDesktopSessionInfo: Equatable, Sendable {
     /// when it marked the turn blocked, else the question the turn ended on.
     var waitingQuestion: String?
     var lastTurnEndedAt: Date?
+    /// The Desktop session this one was started from.
+    var parentDesktopSessionID: String?
 }
 
 struct ClaudeDesktopSidebarSnapshot: Equatable, Sendable {
@@ -319,7 +321,8 @@ final class ClaudeDesktopSidebarLoader: @unchecked Sendable {
             groupID: nil,
             openPullRequest: ClaudeDesktopSidebarParser.openPullRequest(in: record),
             waitingQuestion: ClaudeDesktopSidebarParser.waitingQuestion(for: record),
-            lastTurnEndedAt: record.lastTurnEdgeAt.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil }
+            lastTurnEndedAt: record.lastTurnEdgeAt.flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil },
+            parentDesktopSessionID: record.spawnedFrom?.sessionId
         )
     }
 

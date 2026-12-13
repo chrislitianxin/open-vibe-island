@@ -28,6 +28,8 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var running: Int
         public var idle: Int
         public var prs: PullRequestCounts?
+        /// Place in this cycle's ranking, 0 first; nil for a project that is not ranked.
+        public var rank: Int?
     }
 
     /// Your PRs from the project's sessions: merged in the last 7 days, open with an
@@ -63,6 +65,47 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var session: ReviewSession?
         /// A running session is reviewing this PR.
         public var running: Bool?
+        public var review: ReviewResult?
+        /// Your review was asked for again after an earlier one.
+        public var again: Bool?
+        /// Why the PR is not worth reviewing yet: "draft" or "checks".
+        public var notReady: String?
+    }
+
+    /// A PR you already reviewed, and whose move it is now.
+    public struct TrackedReview: Codable, Equatable, Sendable {
+        public var ref: String
+        public var url: String
+        public var title: String
+        public var author: String?
+        /// rereview, replied, pending, changes_requested, commented, approved, merged or closed.
+        public var status: String
+        /// When you last reviewed it.
+        public var at: String?
+        public var closedAt: String?
+        /// For rereview: "requested" or "commits".
+        public var why: String?
+        /// For replied: your open threads the author answered.
+        public var replies: Int?
+        /// For approved: conflict, checks, changes or approvals.
+        public var blocker: String?
+    }
+
+    /// The last pr-review pass on a PR.
+    public struct ReviewResult: Codable, Equatable, Sendable {
+        public struct Comment: Codable, Equatable, Sendable {
+            public var file: String
+            public var line: String?
+            public var claim: String
+        }
+
+        public var at: String?
+        /// Comments the pass drafted and has not posted.
+        public var drafted: Int?
+        public var posted: Int?
+        public var comments: [Comment]?
+        /// The PR has commits the pass did not see.
+        public var stale: Bool?
     }
 
     public struct ReviewSession: Codable, Equatable, Sendable {
@@ -83,6 +126,9 @@ public struct DeskFile: Codable, Equatable, Sendable {
         public var ci: String?
         public var requested: Int?
         public var project: String?
+        /// A draft whose promote summary is written.
+        public var promote: Bool?
+        public var review: ReviewResult?
     }
 
     public struct MergedPullRequest: Codable, Equatable, Sendable {
@@ -122,6 +168,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
     public var errors: [String]
     public var myPrs: [MyPullRequest]
     public var merged: [MergedPullRequest]
+    public var tracked: [TrackedReview]
 
     public var builtAt: Date? { Self.parseTimestamp(at) }
 
@@ -129,7 +176,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case schema, at, questions, projects, prs, inReview, reviews, reviewsMore
-        case stale, staleTotal, running, errors, myPrs, merged
+        case stale, staleTotal, running, errors, myPrs, merged, tracked
     }
 
     public init(from decoder: Decoder) throws {
@@ -148,6 +195,7 @@ public struct DeskFile: Codable, Equatable, Sendable {
         errors = try c.decodeIfPresent([String].self, forKey: .errors) ?? []
         myPrs = try c.decodeIfPresent([MyPullRequest].self, forKey: .myPrs) ?? []
         merged = try c.decodeIfPresent([MergedPullRequest].self, forKey: .merged) ?? []
+        tracked = try c.decodeIfPresent([TrackedReview].self, forKey: .tracked) ?? []
     }
 
     /// `desk.py` writes `datetime.isoformat()` in UTC, which carries six

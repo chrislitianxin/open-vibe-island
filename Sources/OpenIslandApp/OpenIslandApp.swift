@@ -38,7 +38,6 @@ final class OpenIslandAppDelegate: NSObject, NSApplicationDelegate {
                 )
                 if let panelTab = harnessLaunchConfiguration.panelTab {
                     model.islandPanelTab = panelTab
-                    model.deskShowsProjects = harnessLaunchConfiguration.showsDeskProjects
                 }
             }
 

@@ -120,4 +120,21 @@ struct DeskFileTests {
         }
         #expect(desk.prs.count == 3)
     }
+
+    @Test
+    func rankAndPromoteAreOptional() throws {
+        let json = #"""
+        {"schema": 1, "at": "2026-12-08T12:00:00Z",
+         "projects": [{"id": "a", "name": "Ranked", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1, "rank": 0},
+                      {"id": "b", "name": "Parked", "total": 1, "done": 0, "waiting": 0, "running": 0, "idle": 1}],
+         "myPrs": [{"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "A", "stage": "draft", "promote": true},
+                   {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "B", "stage": "draft"}]}
+        """#
+        guard case let .loaded(desk) = DeskFileLoader.decode(Data(json.utf8)) else {
+            Issue.record("file did not load")
+            return
+        }
+        #expect(desk.projects.map(\.rank) == [0, nil])
+        #expect(desk.myPrs.map(\.promote) == [true, nil])
+    }
 }
