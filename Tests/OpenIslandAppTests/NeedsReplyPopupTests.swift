@@ -29,6 +29,9 @@ struct NeedsReplyPopupTests {
         #expect(AppModel.closingQuestion(in: "Should this ship?\n\nI shipped it.") == nil)
         #expect(AppModel.closingQuestion(in: nil) == nil)
         #expect(AppModel.closingQuestion(in: "  \n") == nil)
+        #expect(AppModel.closingQuestion(in: "Ship it?\n   \n") == "Ship it?")
+        #expect(AppModel.closingQuestion(in: "Fixed the bug in `foo?`") == nil)
+        #expect(AppModel.closingQuestion(in: "?") == nil)
     }
 
     @Test

@@ -493,7 +493,7 @@ final class OverlayUICoordinator {
 
         notificationAutoCollapseTask = Task { @MainActor [weak self] in
             do {
-                try await Task.sleep(for: .seconds(self?.appModel?.notificationDwellSeconds ?? 10))
+                try await Task.sleep(for: .seconds(self?.appModel?.notificationDwellSeconds ?? 30))
             } catch {
                 // Task was cancelled (e.g. a new event reset the timer).
                 // Do NOT proceed — the replacement task owns the new timer.
@@ -503,7 +503,7 @@ final class OverlayUICoordinator {
             guard let self,
                   self.notchStatus == .opened,
                   self.notchOpenReason == .notification,
-                  self.islandSurface.autoDismissesWhenPresentedAsNotification(session: self.activeIslandCardSession) else {
+                  self.currentNotificationCardAutoDismisses else {
                 return
             }
 

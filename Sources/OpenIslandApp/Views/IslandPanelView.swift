@@ -1589,7 +1589,6 @@ private struct IslandSessionRow: View {
 
     static let nestIndent: CGFloat = 22
 
-    private var showsPromptLine: Bool { true }
 
     private func rowSummary(presence: IslandSessionPresence, showsDetail: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
@@ -1605,7 +1604,7 @@ private struct IslandSessionRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
 
-                if showsPromptLine, !isWaitingOnUser, showsDetail,
+                if !isWaitingOnUser, showsDetail,
                    let promptLine = summaryPromptLineText {
                     Text(promptLine)
                         .font(.system(size: 11.2 + IslandTextScale.offset, weight: .medium))

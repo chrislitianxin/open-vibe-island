@@ -384,11 +384,16 @@ final class AppModel {
         didSet {
             guard hasFinishedInit, attentionReminderSeconds != oldValue else { return }
             UserDefaults.standard.set(attentionReminderSeconds, forKey: Self.attentionReminderSecondsDefaultsKey)
+            if attentionReminderSeconds == 0 {
+                attentionReminderTasks.values.forEach { $0.cancel() }
+                attentionReminderTasks.removeAll()
+            }
         }
     }
     /// Sessions whose last finished turn the user has not opened or answered.
     private(set) var unreadSessionIDs: Set<String> = []
     @ObservationIgnored private var attentionReminderTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var quickRepliesInFlight: Set<String> = []
     /// Claude Desktop sidebar groups whose sessions never play a sound or
     /// open the island, and fold into one section at the bottom of the list.
     var parkedDesktopGroupIDs: Set<String> = [] {
@@ -931,7 +936,7 @@ final class AppModel {
     /// of the turn's last message.
     func waitingQuestion(for session: AgentSession) -> String? {
         guard session.phase == .completed else { return nil }
-        if let question = desktopInfo(for: session)?.waitingQuestion { return question }
+        if let desktop = desktopInfo(for: session) { return desktop.waitingQuestion }
         return Self.closingQuestion(in: session.lastAssistantMessageText)
     }
 
@@ -940,6 +945,10 @@ final class AppModel {
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .last { !$0.isEmpty }
+        // Code spans and links can end in "?" without asking anything.
+        guard let lastLine, lastLine.count > 3,
+              let last = lastLine.trimmingCharacters(in: CharacterSet(charactersIn: "*_ ")).last,
+              last == "?" || last == "？" else { return nil }
         return ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: lastLine)
     }
 
@@ -996,6 +1005,7 @@ final class AppModel {
     /// terminal session gets it typed, and submitted only when completion
     /// replies are enabled; otherwise the island jumps there so the user can.
     func sendQuickReply(_ reply: String, to session: AgentSession) {
+        guard !quickRepliesInFlight.contains(session.id) else { return }
         markRead(session.id)
         if let desktopSessionID = desktopInfo(for: session)?.desktopSessionID {
             sendDeskReply(reply, toDesktopSession: desktopSessionID)
@@ -1003,12 +1013,14 @@ final class AppModel {
         }
         guard TerminalTextSender.canReply(to: session, enabled: true) else { return }
         let submits = completionReplyEnabled
+        quickRepliesInFlight.insert(session.id)
         dismissNotificationSurfaceIfPresent(for: session.id)
         Task { [weak self] in
             let success = await Task.detached(priority: .userInitiated) {
                 TerminalTextSender.send(reply, to: session, submit: submits)
             }.value
             guard let self else { return }
+            self.quickRepliesInFlight.remove(session.id)
             self.lastActionMessage = success
                 ? "Sent reply to \(session.title)."
                 : "Failed to send reply to \(session.title)."
@@ -1023,8 +1035,13 @@ final class AppModel {
         waitingOnUserSessions.reversed().filter { $0.id != session.id }
     }
 
+    /// Steps to the next older waiting session, wrapping to the newest.
     func presentNextWaitingSession(after session: AgentSession) {
-        guard let next = waitingSessions(otherThan: session).first else { return }
+        let newestFirst = Array(waitingOnUserSessions.reversed())
+        let index = newestFirst.firstIndex { $0.id == session.id } ?? -1
+        guard newestFirst.count > 1 || index < 0, !newestFirst.isEmpty else { return }
+        let next = newestFirst[(index + 1) % newestFirst.count]
+        guard next.id != session.id else { return }
         overlay.replaceNotificationSurface(with: .sessionList(actionableSessionID: next.id))
     }
 
@@ -1033,13 +1050,16 @@ final class AppModel {
     func presentStartupWaitingSessionIfNeeded() {
         guard !hasPresentedStartupWaitingSession,
               hasStarted,
-              !isResolvingInitialLiveSessions,
-              notchStatus == .closed,
-              let newest = waitingOnUserSessions.last else {
+              !isResolvingInitialLiveSessions else {
             return
         }
+        guard Date.now.timeIntervalSince(startedAt) < Self.startupWaitingPresentationWindow,
+              notchStatus == .closed else {
+            hasPresentedStartupWaitingSession = true
+            return
+        }
+        guard let newest = waitingOnUserSessions.last else { return }
         hasPresentedStartupWaitingSession = true
-        guard Date.now.timeIntervalSince(startedAt) < Self.startupWaitingPresentationWindow else { return }
         presentNotificationSurface(.sessionList(actionableSessionID: newest.id))
     }
 
