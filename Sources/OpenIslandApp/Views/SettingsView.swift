@@ -235,6 +235,24 @@ struct GeneralSettingsPane: View {
                     get: { model.suppressFrontmostNotifications },
                     set: { model.suppressFrontmostNotifications = $0 }
                 ))
+                Picker(lang.t("settings.general.notificationDwell"), selection: Binding(
+                    get: { model.notificationDwellSeconds },
+                    set: { model.notificationDwellSeconds = $0 }
+                )) {
+                    ForEach(AppModel.notificationDwellChoices, id: \.self) { seconds in
+                        Text(lang.t("settings.general.seconds", seconds)).tag(seconds)
+                    }
+                }
+                Picker(lang.t("settings.general.attentionReminder"), selection: Binding(
+                    get: { model.attentionReminderSeconds },
+                    set: { model.attentionReminderSeconds = $0 }
+                )) {
+                    ForEach(AppModel.attentionReminderChoices, id: \.self) { seconds in
+                        Text(seconds == 0
+                            ? lang.t("settings.general.attentionReminder.off")
+                            : lang.t("settings.general.minutes", seconds / 60)).tag(seconds)
+                    }
+                }
             }
 
         }

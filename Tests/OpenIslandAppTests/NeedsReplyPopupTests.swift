@@ -53,4 +53,19 @@ struct NeedsReplyPopupTests {
         #expect(!typed.contains("send key \"enter\""))
         #expect(sent.contains("send key \"enter\""))
     }
+
+    @Test
+    func finishedTurnIsUnreadUntilOpenedOrRunningAgain() {
+        let model = AppModel()
+        func send(_ event: AgentEvent) { model.applyTrackedEvent(event, updateLastActionMessage: false) }
+        send(.sessionStarted(SessionStarted(sessionID: "s", title: "Test", tool: .codex, summary: "", timestamp: .now)))
+        send(.sessionCompleted(SessionCompleted(sessionID: "s", summary: "Done", timestamp: .now)))
+        #expect(model.isUnread(model.state.session(id: "s")!))
+
+        model.markRead("s")
+        #expect(!model.isUnread(model.state.session(id: "s")!))
+
+        send(.sessionCompleted(SessionCompleted(sessionID: "s", summary: "Done", timestamp: .now)))
+        #expect(model.unreadSessionIDs.isEmpty)
+    }
 }

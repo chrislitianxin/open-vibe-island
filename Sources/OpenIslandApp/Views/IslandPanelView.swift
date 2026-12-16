@@ -66,6 +66,7 @@ extension AgentSession {
         var height: CGFloat = 40 + line
         guard presence != .inactive else { return height }
         if spotlightActivityLineText != nil { height += 20 + line }
+        if spotlightPromptLineText != nil { height += 16 + line }
         if let subagents = claudeMetadata?.activeSubagents, !subagents.isEmpty {
             height += 10
             height += CGFloat(subagents.count) * (18 + line)
@@ -715,6 +716,7 @@ struct IslandPanelView: View {
                     isWaitingOnUser: model.isWaitingOnUser(session),
                     waitingSince: model.waitingSince(session),
                     waitingQuestion: model.waitingQuestion(for: session),
+                    isUnread: model.isUnread(session),
                     onApprove: { model.approvePermission(for: session.id, action: $0) },
                     onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                     onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -764,10 +766,13 @@ struct IslandPanelView: View {
                                 isWaitingOnUser: model.isWaitingOnUser(session),
                                 waitingSince: model.waitingSince(session),
                                 waitingQuestion: model.waitingQuestion(for: session),
+                                isUnread: model.isUnread(session),
                                 onApprove: { model.approvePermission(for: session.id, action: $0) },
                                 onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                                 onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
                                     ? { model.replyToSession(session, text: $0) } : nil,
+                                onQuickReply: model.canQuickReply(to: session)
+                                    ? { model.sendQuickReply($0, to: session) } : nil,
                                 onJump: { model.jumpToSession(session) },
                                 onDismiss: session.isRemote ? { model.dismissSession(session.id) } : nil
                             )
@@ -851,10 +856,13 @@ struct IslandPanelView: View {
                         isWaitingOnUser: model.isWaitingOnUser(session),
                         waitingSince: model.waitingSince(session),
                         waitingQuestion: model.waitingQuestion(for: session),
+                        isUnread: model.isUnread(session),
                         onApprove: { model.approvePermission(for: session.id, action: $0) },
                         onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                         onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
                             ? { model.replyToSession(session, text: $0) } : nil,
+                        onQuickReply: model.canQuickReply(to: session)
+                            ? { model.sendQuickReply($0, to: session) } : nil,
                         onJump: { model.jumpToSession(session) },
                         onDismiss: session.isRemote ? { model.dismissSession(session.id) } : nil
                     )
@@ -1466,6 +1474,7 @@ private struct IslandSessionRow: View {
     var isWaitingOnUser = false
     var waitingSince: Date?
     var waitingQuestion: String?
+    var isUnread = false
     var onApprove: ((ApprovalAction) -> Void)?
     var onAnswer: ((QuestionPromptResponse) -> Void)?
     var onReply: ((String) -> Void)?
@@ -1512,6 +1521,13 @@ private struct IslandSessionRow: View {
                     .padding(.leading, detailLeadingInset)
                     .padding(.trailing, sideInset)
                     .padding(.bottom, 10)
+
+                if presentation == .list, let onQuickReply {
+                    quickReplyPills(onQuickReply)
+                        .padding(.leading, detailLeadingInset - 14)
+                        .padding(.trailing, sideInset - 14)
+                        .padding(.top, -10)
+                }
             }
 
             if showsDetail {
@@ -1537,7 +1553,14 @@ private struct IslandSessionRow: View {
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(rowFillColor(for: presence))
+                .overlay {
+                    if presentation == .list, isWaitingOnUser {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(IslandDesignPalette.Status.waitingForAnswer.opacity(0.55), lineWidth: 1)
+                    }
+                }
                 .padding(.horizontal, presentation == .notification ? 0 : max(6, sideInset - 10))
+                .padding(.vertical, presentation == .notification ? 0 : 2)
         }
         .overlay(alignment: .leading) {
             if showsLeadingStatusBar {
@@ -1566,8 +1589,7 @@ private struct IslandSessionRow: View {
 
     static let nestIndent: CGFloat = 22
 
-    /// The list row drops the user's own last message; a notification card keeps it.
-    private var showsPromptLine: Bool { presentation == .notification }
+    private var showsPromptLine: Bool { true }
 
     private func rowSummary(presence: IslandSessionPresence, showsDetail: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
@@ -1612,6 +1634,12 @@ private struct IslandSessionRow: View {
                     sideBadge(pullRequest.label)
                 } else if presentation == .notification, let terminalBadge = session.spotlightTerminalBadge {
                     sideBadge(terminalBadge)
+                }
+                if isUnread, !isWaitingOnUser {
+                    Text(lang.t("island.session.unread"))
+                        .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold))
+                        .foregroundStyle(IslandDesignPalette.Status.completed)
+                        .fixedSize()
                 }
                 if isWaitingOnUser, let waitingSince {
                     Text(AppModel.compactAge(since: waitingSince))
@@ -1925,7 +1953,7 @@ private struct IslandSessionRow: View {
     private var completionHasExpandedBody: Bool {
         !completionMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || onReply != nil
-            || onQuickReply != nil
+            || (presentation == .notification && onQuickReply != nil)
     }
 
     @ViewBuilder
@@ -2095,7 +2123,7 @@ private struct IslandSessionRow: View {
                 completionEmptyState
             }
 
-            if let onQuickReply {
+            if presentation == .notification, let onQuickReply {
                 Rectangle()
                     .fill(.white.opacity(completionDividerOpacity))
                     .frame(height: 1)
@@ -2338,7 +2366,7 @@ private struct IslandSessionRow: View {
         } else if isActionable || (session.phase == .completed && presence != .inactive) {
             base = Color.white.opacity(0.055)
         } else {
-            base = Color.clear
+            base = Color.white.opacity(0.028)
         }
         guard stateIndicator == .tint else { return base }
 

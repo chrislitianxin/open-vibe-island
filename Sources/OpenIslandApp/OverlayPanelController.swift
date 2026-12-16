@@ -609,7 +609,8 @@ final class OverlayPanelController {
                 return session.estimatedIslandRowHeight(at: now)
                     + actionableBodyHeight(for: session, model: model)
             }
-            return session.estimatedIslandRowHeight(at: now)
+            let pillsHeight = model.canQuickReply(to: session) ? DeskPill.height + 10 : 0
+            return session.estimatedIslandRowHeight(at: now) + pillsHeight
         }
 
         let rowsHeight = rowHeights.reduce(CGFloat.zero, +)
@@ -660,7 +661,8 @@ final class OverlayPanelController {
         let markdownHeight = min(260, ceil(textSize.height) + 20)
         // Reply input: divider (1) + input bar padding+content (~52)
         let replyInputHeight: CGFloat = TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled) ? 53 : 0
-        return headerHeight + 1 + markdownHeight + replyInputHeight
+        let pillsHeight = model.canQuickReply(to: session) ? DeskPill.height + 21 : 0
+        return headerHeight + 1 + markdownHeight + replyInputHeight + pillsHeight
     }
 
     /// Cards draw at the opened width. Chrome: openedContent padding (18*2) +

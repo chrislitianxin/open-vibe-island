@@ -243,6 +243,12 @@
 "completion.openSession" = "Open session";
 "island.moreWaiting" = "%lld more waiting: %@";
 "island.nextWaiting" = "Next";
+"island.session.unread" = "unread";
+"settings.general.notificationDwell" = "Keep a finished session's card open for";
+"settings.general.seconds" = "%lld seconds";
+"settings.general.minutes" = "After %lld min";
+"settings.general.attentionReminder" = "Remind me again about unread results";
+"settings.general.attentionReminder.off" = "Off";
 
 /* Window Titles */
 "window.settings" = "Open Island Settings";
