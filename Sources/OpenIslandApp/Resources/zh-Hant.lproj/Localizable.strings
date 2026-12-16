@@ -236,6 +236,12 @@
 /* Island Panel - Completion */
 "completion.done" = "完成";
 "completion.replyPlaceholder" = "回覆 %@…";
+"completion.quickReply.0" = "好，繼續";
+"completion.quickReply.1" = "不，先停下";
+"completion.quickReply.2" = "接著做";
+"completion.openSession" = "開啟工作階段";
+"island.moreWaiting" = "還有 %lld 個在等你：%@";
+"island.nextWaiting" = "下一個";
 
 /* Window Titles */
 "window.settings" = "Open Island 設定";

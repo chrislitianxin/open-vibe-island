@@ -332,7 +332,7 @@ final class OverlayUICoordinator {
         }
 
         return notchOpenReason == .notification
-            && islandSurface.autoDismissesWhenPresentedAsNotification(session: activeIslandCardSession)
+            && currentNotificationCardAutoDismisses
     }
 
     var autoCollapseOnMouseLeaveRequiresPriorSurfaceEntry: Bool {
@@ -341,7 +341,10 @@ final class OverlayUICoordinator {
         // default to requiring prior surface entry — prevents the notification
         // from closing immediately on pointer exit before the user sees it.
         guard let session = activeIslandCardSession else { return true }
-        return islandSurface.autoDismissesWhenPresentedAsNotification(session: session)
+        return islandSurface.autoDismissesWhenPresentedAsNotification(
+            session: session,
+            isWaitingOnUser: appModel?.isWaitingOnUser(session) ?? false
+        )
     }
 
     var showsNotificationCard: Bool {
@@ -394,6 +397,21 @@ final class OverlayUICoordinator {
     }
 
     // MARK: - Notification surfaces
+
+    private var currentNotificationCardAutoDismisses: Bool {
+        let session = activeIslandCardSession
+        return islandSurface.autoDismissesWhenPresentedAsNotification(
+            session: session,
+            isWaitingOnUser: session.map { appModel?.isWaitingOnUser($0) ?? false } ?? false
+        )
+    }
+
+    /// Swaps the open notification card for another session's, without a sound.
+    func replaceNotificationSurface(with surface: IslandSurface) {
+        guard surface.isNotificationCard else { return }
+        appModel?.measuredNotificationContentHeight = 0
+        notchOpen(reason: .notification, surface: surface)
+    }
 
     func presentNotificationSurface(_ surface: IslandSurface) {
         guard surface.isNotificationCard else {
@@ -465,7 +483,7 @@ final class OverlayUICoordinator {
 
         guard notchStatus == .opened,
               notchOpenReason == .notification,
-              islandSurface.autoDismissesWhenPresentedAsNotification(session: activeIslandCardSession) else {
+              currentNotificationCardAutoDismisses else {
             return
         }
 

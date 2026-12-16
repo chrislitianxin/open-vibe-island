@@ -237,6 +237,12 @@
 /* Island Panel - Completion */
 "completion.done" = "Done";
 "completion.replyPlaceholder" = "Reply to %@…";
+"completion.quickReply.0" = "Yes, go ahead";
+"completion.quickReply.1" = "No, stop here";
+"completion.quickReply.2" = "Keep going";
+"completion.openSession" = "Open session";
+"island.moreWaiting" = "%lld more waiting: %@";
+"island.nextWaiting" = "Next";
 
 /* Window Titles */
 "window.settings" = "Open Island Settings";

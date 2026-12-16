@@ -30,21 +30,21 @@ struct TerminalTextSender {
 
     // MARK: - Send
 
-    /// Send `text` followed by Enter to the terminal that owns `session`.
-    /// Returns `true` on success.
+    /// Send `text` to the terminal that owns `session`, followed by Enter
+    /// unless `submit` is false. Returns `true` on success.
     @discardableResult
-    static func send(_ text: String, to session: AgentSession) -> Bool {
+    static func send(_ text: String, to session: AgentSession, submit: Bool = true) -> Bool {
         guard let target = session.jumpTarget else { return false }
 
         // Prefer tmux when available — it targets a specific pane without
         // needing to activate/focus the terminal window.
         if let tmuxTarget = target.tmuxTarget {
-            return sendViaTmux(text, tmuxTarget: tmuxTarget, socketPath: target.tmuxSocketPath)
+            return sendViaTmux(text, tmuxTarget: tmuxTarget, socketPath: target.tmuxSocketPath, submit: submit)
         }
 
         let app = target.terminalApp.lowercased()
         if app == "ghostty" {
-            return sendViaGhostty(text, target: target)
+            return sendViaGhostty(text, target: target, submit: submit)
         }
 
         return false
@@ -52,7 +52,7 @@ struct TerminalTextSender {
 
     // MARK: - tmux
 
-    private static func sendViaTmux(_ text: String, tmuxTarget: String, socketPath: String?) -> Bool {
+    private static func sendViaTmux(_ text: String, tmuxTarget: String, socketPath: String?, submit: Bool) -> Bool {
         guard let tmuxPath = resolveTmuxPath() else { return false }
 
         var baseArgs: [String] = []
@@ -63,6 +63,7 @@ struct TerminalTextSender {
         // Send the literal text (no Enter yet).
         let textResult = runProcess(tmuxPath, arguments: baseArgs + ["send-keys", "-t", tmuxTarget, "-l", text])
         guard textResult else { return false }
+        guard submit else { return true }
 
         // Send Enter as a separate command.
         return runProcess(tmuxPath, arguments: baseArgs + ["send-keys", "-t", tmuxTarget, "Enter"])
@@ -70,20 +71,21 @@ struct TerminalTextSender {
 
     // MARK: - Ghostty
 
-    private static func sendViaGhostty(_ text: String, target: JumpTarget) -> Bool {
+    private static func sendViaGhostty(_ text: String, target: JumpTarget, submit: Bool) -> Bool {
         // Build an AppleScript that:
         //   1. Finds the correct terminal (by session id, working directory, or name)
         //   2. Focuses it
         //   3. Sends the reply text + newline via `input text`
-        let script = ghosttySendScript(text: text, target: target)
+        let script = ghosttySendScript(text: text, target: target, submit: submit)
         return runAppleScript(script)
     }
 
-    private static func ghosttySendScript(text: String, target: JumpTarget) -> String {
+    static func ghosttySendScript(text: String, target: JumpTarget, submit: Bool = true) -> String {
         let terminalSessionID = escapeAppleScript(target.terminalSessionID)
         let workingDirectory = escapeAppleScript(target.workingDirectory)
         let paneTitle = escapeAppleScript(target.paneTitle)
         let escapedText = escapeAppleScript(text)
+        let submitLine = submit ? "send key \"enter\" to targetTerminal" : ""
 
         return """
         tell application "Ghostty"
@@ -144,7 +146,7 @@ struct TerminalTextSender {
             -- Send the text, then press Enter as a separate key event.
             -- `input text` sends characters; `send key` simulates a key press.
             input text "\(escapedText)" to targetTerminal
-            send key "enter" to targetTerminal
+            \(submitLine)
             return "ok"
         end tell
         """

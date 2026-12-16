@@ -98,6 +98,15 @@ struct ClaudeDesktopSectionsTests {
     }
 
     @Test
+    func queueBehindAWaitingCardIsNewestFirstWithoutThatSession() {
+        let model = makeModel(now: .now)
+        let current = model.state.session(id: "waiting-new")!
+        #expect(model.waitingSessions(otherThan: current).map(\.id) == ["waiting-old", "parked-waiting"])
+        #expect(model.canQuickReply(to: current))
+        #expect(!model.canQuickReply(to: model.state.session(id: "done")!))
+    }
+
+    @Test
     func parkedGroupFoldsAndStaysOutOfTheWaitingCount() {
         let model = makeModel(now: .now)
         let parkedSession = model.state.session(id: "parked-waiting")!

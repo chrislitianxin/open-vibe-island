@@ -625,6 +625,9 @@ final class AppModel {
 
     @ObservationIgnored
     private var hasStarted = false
+    private var startedAt = Date.distantPast
+    private var hasPresentedStartupWaitingSession = false
+    private static let startupWaitingPresentationWindow: TimeInterval = 90
 
     @ObservationIgnored
     private let bridgeServer = BridgeServer()
@@ -819,6 +822,7 @@ final class AppModel {
         monitoring.onSessionsReconciled = { [weak self] in
             self?.synchronizeSelection()
             self?.refreshOverlayPlacementIfVisible()
+            self?.presentStartupWaitingSessionIfNeeded()
         }
         monitoring.onPersistenceNeeded = { [weak self] in
             self?.discovery.scheduleCodexSessionPersistence()
@@ -895,7 +899,80 @@ final class AppModel {
 
     /// The session's last turn ended on a question for the user.
     func isWaitingOnUser(_ session: AgentSession) -> Bool {
-        session.phase == .completed && desktopInfo(for: session)?.waitingQuestion != nil
+        waitingQuestion(for: session) != nil
+    }
+
+    /// Claude Desktop's own record of the question, else the closing question
+    /// of the turn's last message.
+    func waitingQuestion(for session: AgentSession) -> String? {
+        guard session.phase == .completed else { return nil }
+        if let question = desktopInfo(for: session)?.waitingQuestion { return question }
+        return Self.closingQuestion(in: session.lastAssistantMessageText)
+    }
+
+    static func closingQuestion(in message: String?) -> String? {
+        let lastLine = message?
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty }
+        return ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: lastLine)
+    }
+
+    static let quickReplies = ["Yes, go ahead", "No, stop here", "Keep going"]
+
+    func canQuickReply(to session: AgentSession) -> Bool {
+        guard isWaitingOnUser(session) else { return false }
+        return desktopInfo(for: session) != nil || TerminalTextSender.canReply(to: session, enabled: true)
+    }
+
+    /// A Claude Desktop session gets the reply pasted into its message box. A
+    /// terminal session gets it typed, and submitted only when completion
+    /// replies are enabled; otherwise the island jumps there so the user can.
+    func sendQuickReply(_ reply: String, to session: AgentSession) {
+        if let desktopSessionID = desktopInfo(for: session)?.desktopSessionID {
+            sendDeskReply(reply, toDesktopSession: desktopSessionID)
+            return
+        }
+        guard TerminalTextSender.canReply(to: session, enabled: true) else { return }
+        let submits = completionReplyEnabled
+        dismissNotificationSurfaceIfPresent(for: session.id)
+        Task { [weak self] in
+            let success = await Task.detached(priority: .userInitiated) {
+                TerminalTextSender.send(reply, to: session, submit: submits)
+            }.value
+            guard let self else { return }
+            self.lastActionMessage = success
+                ? "Sent reply to \(session.title)."
+                : "Failed to send reply to \(session.title)."
+            if success, !submits {
+                self.jumpToSession(session)
+            }
+        }
+    }
+
+    /// Other sessions waiting on the user, newest first.
+    func waitingSessions(otherThan session: AgentSession) -> [AgentSession] {
+        waitingOnUserSessions.reversed().filter { $0.id != session.id }
+    }
+
+    func presentNextWaitingSession(after session: AgentSession) {
+        guard let next = waitingSessions(otherThan: session).first else { return }
+        overlay.replaceNotificationSurface(with: .sessionList(actionableSessionID: next.id))
+    }
+
+    /// Sessions that were already waiting when the app started fire no event,
+    /// so the newest one is shown once the first session scan has settled.
+    func presentStartupWaitingSessionIfNeeded() {
+        guard !hasPresentedStartupWaitingSession,
+              hasStarted,
+              !isResolvingInitialLiveSessions,
+              notchStatus == .closed,
+              let newest = waitingOnUserSessions.last else {
+            return
+        }
+        hasPresentedStartupWaitingSession = true
+        guard Date.now.timeIntervalSince(startedAt) < Self.startupWaitingPresentationWindow else { return }
+        presentNotificationSurface(.sessionList(actionableSessionID: newest.id))
     }
 
     /// Parking belongs to the sidebar grouping, where its control and its
@@ -941,6 +1018,7 @@ final class AppModel {
         }
         desktopSidebar.onChange = { [weak self] in
             self?.overlay.refreshOverlayPlacementIfVisible()
+            self?.presentStartupWaitingSessionIfNeeded()
         }
         desktopSidebar.start()
     }
@@ -1361,6 +1439,7 @@ final class AppModel {
             return
         }
         hasStarted = true
+        startedAt = .now
         promptHotKeys.start()
         if deskTabEnabled {
             desk.start()

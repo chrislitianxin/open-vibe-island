@@ -714,13 +714,18 @@ struct IslandPanelView: View {
                     desktop: model.desktopInfo(for: session),
                     isWaitingOnUser: model.isWaitingOnUser(session),
                     waitingSince: model.waitingSince(session),
+                    waitingQuestion: model.waitingQuestion(for: session),
                     onApprove: { model.approvePermission(for: session.id, action: $0) },
                     onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                     onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
                         ? { model.replyToSession(session, text: $0) } : nil,
+                    onQuickReply: model.canQuickReply(to: session)
+                        ? { model.sendQuickReply($0, to: session) } : nil,
                     onJump: { model.jumpToSession(session) }
                 )
                 .id(notificationCardIdentity(for: session))
+
+                waitingQueueLine(after: session)
 
                 if model.allSessions.count > 1 {
                     Button {
@@ -758,6 +763,7 @@ struct IslandPanelView: View {
                                 desktop: model.desktopInfo(for: session),
                                 isWaitingOnUser: model.isWaitingOnUser(session),
                                 waitingSince: model.waitingSince(session),
+                                waitingQuestion: model.waitingQuestion(for: session),
                                 onApprove: { model.approvePermission(for: session.id, action: $0) },
                                 onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                                 onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -773,6 +779,37 @@ struct IslandPanelView: View {
             if !isNotificationMode {
                 sessionPanelFooter
             }
+        }
+    }
+
+    @ViewBuilder
+    private func waitingQueueLine(after session: AgentSession) -> some View {
+        let others = model.waitingSessions(otherThan: session)
+        if !others.isEmpty {
+            HStack(spacing: 8) {
+                Text(model.lang.t("island.moreWaiting", others.count, others.prefix(2).map(\.title).joined(separator: ", ")))
+                    .font(.system(size: 10.5 + IslandTextScale.offset, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.46))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 0)
+                Button {
+                    model.presentNextWaitingSession(after: session)
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(model.lang.t("island.nextWaiting"))
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8.5 + IslandTextScale.offset, weight: .bold))
+                    }
+                    .font(.system(size: 10.5 + IslandTextScale.offset, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.82))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, sessionListSideInset + 4)
+            .padding(.top, 8)
+            .padding(.bottom, 2)
         }
     }
 
@@ -813,6 +850,7 @@ struct IslandPanelView: View {
                         childCount: section.childCounts[session.id] ?? 0,
                         isWaitingOnUser: model.isWaitingOnUser(session),
                         waitingSince: model.waitingSince(session),
+                        waitingQuestion: model.waitingQuestion(for: session),
                         onApprove: { model.approvePermission(for: session.id, action: $0) },
                         onAnswer: { model.answerQuestion(for: session.id, answer: $0) },
                         onReply: TerminalTextSender.canReply(to: session, enabled: model.completionReplyEnabled)
@@ -1427,9 +1465,11 @@ private struct IslandSessionRow: View {
     var childCount = 0
     var isWaitingOnUser = false
     var waitingSince: Date?
+    var waitingQuestion: String?
     var onApprove: ((ApprovalAction) -> Void)?
     var onAnswer: ((QuestionPromptResponse) -> Void)?
     var onReply: ((String) -> Void)?
+    var onQuickReply: ((String) -> Void)?
     let onJump: () -> Void
     var onDismiss: (() -> Void)?
 
@@ -1456,7 +1496,7 @@ private struct IslandSessionRow: View {
         return VStack(alignment: .leading, spacing: 0) {
             rowSummary(presence: presence, showsDetail: showsDetail)
 
-            if isWaitingOnUser, let question = desktop?.waitingQuestion {
+            if isWaitingOnUser, let question = waitingQuestion {
                 Text(question)
                     .font(.system(size: 11.5 + IslandTextScale.offset, weight: .medium))
                     .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
@@ -1885,6 +1925,7 @@ private struct IslandSessionRow: View {
     private var completionHasExpandedBody: Bool {
         !completionMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || onReply != nil
+            || onQuickReply != nil
     }
 
     @ViewBuilder
@@ -2054,6 +2095,14 @@ private struct IslandSessionRow: View {
                 completionEmptyState
             }
 
+            if let onQuickReply {
+                Rectangle()
+                    .fill(.white.opacity(completionDividerOpacity))
+                    .frame(height: 1)
+
+                quickReplyPills(onQuickReply)
+            }
+
             if onReply != nil {
                 Rectangle()
                     .fill(.white.opacity(completionDividerOpacity))
@@ -2095,6 +2144,18 @@ private struct IslandSessionRow: View {
                 .foregroundStyle(IslandDesignPalette.Status.completed.opacity(completionDoneOpacity))
 
             Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+    }
+
+    private func quickReplyPills(_ send: @escaping (String) -> Void) -> some View {
+        HStack(spacing: 7) {
+            ForEach(Array(AppModel.quickReplies.enumerated()), id: \.offset) { index, reply in
+                DeskPill(title: lang.t("completion.quickReply.\(index)"), filled: index == 0) { send(reply) }
+            }
+            Spacer(minLength: 0)
+            DeskPill(title: lang.t("completion.openSession"), action: onJump)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
