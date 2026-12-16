@@ -237,6 +237,18 @@
 /* Island Panel - Completion */
 "completion.done" = "完成";
 "completion.replyPlaceholder" = "回复 %@…";
+"completion.quickReply.0" = "好，继续";
+"completion.quickReply.1" = "不，先停下";
+"completion.quickReply.2" = "接着做";
+"completion.openSession" = "打开会话";
+"island.moreWaiting" = "还有 %lld 个在等你：%@";
+"island.nextWaiting" = "下一个";
+"island.session.unread" = "未读";
+"settings.general.notificationDwell" = "完成卡片保持展开";
+"settings.general.seconds" = "%lld 秒";
+"settings.general.minutes" = "%lld 分钟后";
+"settings.general.attentionReminder" = "未读结果再次提醒";
+"settings.general.attentionReminder.off" = "关闭";
 
 /* Window Titles */
 "window.settings" = "Open Island 设置";

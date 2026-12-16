@@ -15,8 +15,8 @@ enum IslandSurface: Equatable {
         sessionID != nil
     }
 
-    func autoDismissesWhenPresentedAsNotification(session: AgentSession?) -> Bool {
-        guard sessionID != nil else { return false }
+    func autoDismissesWhenPresentedAsNotification(session: AgentSession?, isWaitingOnUser: Bool = false) -> Bool {
+        guard sessionID != nil, !isWaitingOnUser else { return false }
         return session?.phase == .completed
     }
 

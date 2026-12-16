@@ -30,6 +30,10 @@ final class AppModel {
     private static let deskTabEnabledDefaultsKey = "feature.deskTab.enabled"
     private static let promptHotKeysEnabledDefaultsKey = "feature.promptHotKeys.enabled"
     private static let suppressFrontmostNotificationsDefaultsKey = "app.suppressFrontmostNotifications"
+    private static let notificationDwellSecondsDefaultsKey = "notification.dwellSeconds"
+    private static let attentionReminderSecondsDefaultsKey = "notification.reminderSeconds"
+    static let notificationDwellChoices = [10, 30, 60, 120]
+    static let attentionReminderChoices = [0, 60, 120, 300, 600]
     private static let parkedDesktopGroupIDsDefaultsKey = "claudeDesktop.parkedGroupIDs"
     private static let legacyIslandSessionStateIndicatorDefaultsKey = "appearance.island.v8.stateIndicator"
     private static let legacyIslandSessionGroupDefaultsKey = "appearance.island.v8.sessionGroup"
@@ -368,6 +372,28 @@ final class AppModel {
             UserDefaults.standard.set(suppressFrontmostNotifications, forKey: Self.suppressFrontmostNotificationsDefaultsKey)
         }
     }
+    /// How long a finished session's card stays open when it asks nothing.
+    var notificationDwellSeconds = 30 {
+        didSet {
+            guard hasFinishedInit, notificationDwellSeconds != oldValue else { return }
+            UserDefaults.standard.set(notificationDwellSeconds, forKey: Self.notificationDwellSecondsDefaultsKey)
+        }
+    }
+    /// Zero turns the reminder off.
+    var attentionReminderSeconds = 0 {
+        didSet {
+            guard hasFinishedInit, attentionReminderSeconds != oldValue else { return }
+            UserDefaults.standard.set(attentionReminderSeconds, forKey: Self.attentionReminderSecondsDefaultsKey)
+            if attentionReminderSeconds == 0 {
+                attentionReminderTasks.values.forEach { $0.cancel() }
+                attentionReminderTasks.removeAll()
+            }
+        }
+    }
+    /// Sessions whose last finished turn the user has not opened or answered.
+    private(set) var unreadSessionIDs: Set<String> = []
+    @ObservationIgnored private var attentionReminderTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var quickRepliesInFlight: Set<String> = []
     /// Claude Desktop sidebar groups whose sessions never play a sound or
     /// open the island, and fold into one section at the bottom of the list.
     var parkedDesktopGroupIDs: Set<String> = [] {
@@ -625,6 +651,9 @@ final class AppModel {
 
     @ObservationIgnored
     private var hasStarted = false
+    private var startedAt = Date.distantPast
+    private var hasPresentedStartupWaitingSession = false
+    private static let startupWaitingPresentationWindow: TimeInterval = 90
 
     @ObservationIgnored
     private let bridgeServer = BridgeServer()
@@ -715,6 +744,8 @@ final class AppModel {
             Self.deskTabEnabledDefaultsKey: false,
             Self.promptHotKeysEnabledDefaultsKey: true,
             Self.suppressFrontmostNotificationsDefaultsKey: true,
+            Self.notificationDwellSecondsDefaultsKey: 30,
+            Self.attentionReminderSecondsDefaultsKey: 0,
         ])
         isSoundMuted = UserDefaults.standard.bool(forKey: Self.soundMutedDefaultsKey)
         selectedSoundName = NotificationSoundService.selectedSoundName
@@ -722,6 +753,8 @@ final class AppModel {
         hapticFeedbackEnabled = UserDefaults.standard.bool(forKey: Self.hapticFeedbackEnabledDefaultsKey)
         keepNotchOpenUntilDecision = UserDefaults.standard.bool(forKey: Self.keepNotchOpenUntilDecisionDefaultsKey)
         suppressFrontmostNotifications = UserDefaults.standard.bool(forKey: Self.suppressFrontmostNotificationsDefaultsKey)
+        notificationDwellSeconds = max(1, UserDefaults.standard.integer(forKey: Self.notificationDwellSecondsDefaultsKey))
+        attentionReminderSeconds = max(0, UserDefaults.standard.integer(forKey: Self.attentionReminderSecondsDefaultsKey))
         parkedDesktopGroupIDs = Set(UserDefaults.standard.stringArray(forKey: Self.parkedDesktopGroupIDsDefaultsKey) ?? [])
         if UserDefaults.standard.object(forKey: Self.showCodexUsageDefaultsKey) != nil {
             showCodexUsage = UserDefaults.standard.bool(forKey: Self.showCodexUsageDefaultsKey)
@@ -819,6 +852,7 @@ final class AppModel {
         monitoring.onSessionsReconciled = { [weak self] in
             self?.synchronizeSelection()
             self?.refreshOverlayPlacementIfVisible()
+            self?.presentStartupWaitingSessionIfNeeded()
         }
         monitoring.onPersistenceNeeded = { [weak self] in
             self?.discovery.scheduleCodexSessionPersistence()
@@ -895,7 +929,138 @@ final class AppModel {
 
     /// The session's last turn ended on a question for the user.
     func isWaitingOnUser(_ session: AgentSession) -> Bool {
-        session.phase == .completed && desktopInfo(for: session)?.waitingQuestion != nil
+        waitingQuestion(for: session) != nil
+    }
+
+    /// Claude Desktop's own record of the question, else the closing question
+    /// of the turn's last message.
+    func waitingQuestion(for session: AgentSession) -> String? {
+        guard session.phase == .completed else { return nil }
+        if let desktop = desktopInfo(for: session) { return desktop.waitingQuestion }
+        return Self.closingQuestion(in: session.lastAssistantMessageText)
+    }
+
+    static func closingQuestion(in message: String?) -> String? {
+        let lastLine = message?
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty }
+        // Code spans and links can end in "?" without asking anything.
+        guard let lastLine, lastLine.count > 3,
+              let last = lastLine.trimmingCharacters(in: CharacterSet(charactersIn: "*_ ")).last,
+              last == "?" || last == "？" else { return nil }
+        return ClaudeDesktopSidebarParser.waitingQuestion(fromTurnReport: lastLine)
+    }
+
+    func isUnread(_ session: AgentSession) -> Bool {
+        session.phase == .completed && unreadSessionIDs.contains(session.id)
+    }
+
+    func markRead(_ sessionID: String) {
+        unreadSessionIDs.remove(sessionID)
+        attentionReminderTasks.removeValue(forKey: sessionID)?.cancel()
+    }
+
+    private func updateUnreadState(after event: AgentEvent, wasAlreadyCompleted: Bool) {
+        for id in unreadSessionIDs where state.session(id: id)?.phase != .completed {
+            markRead(id)
+        }
+        guard case let .sessionCompleted(payload) = event,
+              !wasAlreadyCompleted,
+              payload.isInterrupt != true,
+              state.session(id: payload.sessionID)?.phase == .completed else {
+            return
+        }
+        unreadSessionIDs.insert(payload.sessionID)
+        scheduleAttentionReminder(for: payload.sessionID)
+    }
+
+    /// Shows the session's card once more if it is still unread after the delay.
+    private func scheduleAttentionReminder(for sessionID: String) {
+        attentionReminderTasks.removeValue(forKey: sessionID)?.cancel()
+        let delay = attentionReminderSeconds
+        guard delay > 0 else { return }
+        attentionReminderTasks[sessionID] = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.attentionReminderTasks[sessionID] = nil
+            guard let session = self.state.session(id: sessionID),
+                  self.isUnread(session),
+                  !self.isParked(session),
+                  self.notchStatus == .closed else {
+                return
+            }
+            self.presentNotificationSurface(.sessionList(actionableSessionID: sessionID))
+        }
+    }
+
+    static let quickReplies = ["Yes, go ahead", "No, stop here", "Keep going"]
+
+    func canQuickReply(to session: AgentSession) -> Bool {
+        guard isWaitingOnUser(session) else { return false }
+        return desktopInfo(for: session) != nil || TerminalTextSender.canReply(to: session, enabled: true)
+    }
+
+    /// A Claude Desktop session gets the reply pasted into its message box. A
+    /// terminal session gets it typed, and submitted only when completion
+    /// replies are enabled; otherwise the island jumps there so the user can.
+    func sendQuickReply(_ reply: String, to session: AgentSession) {
+        guard !quickRepliesInFlight.contains(session.id) else { return }
+        markRead(session.id)
+        if let desktopSessionID = desktopInfo(for: session)?.desktopSessionID {
+            sendDeskReply(reply, toDesktopSession: desktopSessionID)
+            return
+        }
+        guard TerminalTextSender.canReply(to: session, enabled: true) else { return }
+        let submits = completionReplyEnabled
+        quickRepliesInFlight.insert(session.id)
+        dismissNotificationSurfaceIfPresent(for: session.id)
+        Task { [weak self] in
+            let success = await Task.detached(priority: .userInitiated) {
+                TerminalTextSender.send(reply, to: session, submit: submits)
+            }.value
+            guard let self else { return }
+            self.quickRepliesInFlight.remove(session.id)
+            self.lastActionMessage = success
+                ? "Sent reply to \(session.title)."
+                : "Failed to send reply to \(session.title)."
+            if success, !submits {
+                self.jumpToSession(session)
+            }
+        }
+    }
+
+    /// Other sessions waiting on the user, newest first.
+    func waitingSessions(otherThan session: AgentSession) -> [AgentSession] {
+        waitingOnUserSessions.reversed().filter { $0.id != session.id }
+    }
+
+    /// Steps to the next older waiting session, wrapping to the newest.
+    func presentNextWaitingSession(after session: AgentSession) {
+        let newestFirst = Array(waitingOnUserSessions.reversed())
+        let index = newestFirst.firstIndex { $0.id == session.id } ?? -1
+        guard newestFirst.count > 1 || index < 0, !newestFirst.isEmpty else { return }
+        let next = newestFirst[(index + 1) % newestFirst.count]
+        guard next.id != session.id else { return }
+        overlay.replaceNotificationSurface(with: .sessionList(actionableSessionID: next.id))
+    }
+
+    /// Sessions that were already waiting when the app started fire no event,
+    /// so the newest one is shown once the first session scan has settled.
+    func presentStartupWaitingSessionIfNeeded() {
+        guard !hasPresentedStartupWaitingSession,
+              hasStarted,
+              !isResolvingInitialLiveSessions else {
+            return
+        }
+        guard Date.now.timeIntervalSince(startedAt) < Self.startupWaitingPresentationWindow,
+              notchStatus == .closed else {
+            hasPresentedStartupWaitingSession = true
+            return
+        }
+        guard let newest = waitingOnUserSessions.last else { return }
+        hasPresentedStartupWaitingSession = true
+        presentNotificationSurface(.sessionList(actionableSessionID: newest.id))
     }
 
     /// Parking belongs to the sidebar grouping, where its control and its
@@ -941,6 +1106,7 @@ final class AppModel {
         }
         desktopSidebar.onChange = { [weak self] in
             self?.overlay.refreshOverlayPlacementIfVisible()
+            self?.presentStartupWaitingSessionIfNeeded()
         }
         desktopSidebar.start()
     }
@@ -1361,6 +1527,7 @@ final class AppModel {
             return
         }
         hasStarted = true
+        startedAt = .now
         promptHotKeys.start()
         if deskTabEnabled {
             desk.start()
@@ -1635,6 +1802,7 @@ final class AppModel {
     }
 
     func jumpToSession(_ session: AgentSession) {
+        markRead(session.id)
         guard let jumpTarget = session.jumpTarget,
               jumpTarget.terminalApp.lowercased() != "unknown" else {
             lastActionMessage = "Cannot jump: terminal app is unknown."
@@ -1754,6 +1922,7 @@ final class AppModel {
     }
 
     func replyToSession(_ session: AgentSession, text: String) {
+        markRead(session.id)
         dismissNotificationSurfaceIfPresent(for: session.id)
         synchronizeSelection()
         refreshOverlayPlacementIfVisible()
@@ -1827,6 +1996,7 @@ final class AppModel {
         }
 
         state.apply(event)
+        updateUnreadState(after: event, wasAlreadyCompleted: wasAlreadyCompleted)
         reconcileIslandSurfaceAfterStateChange()
         if ingress == .bridge {
             monitoring.markSessionAttached(for: event)
