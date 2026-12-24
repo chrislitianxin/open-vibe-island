@@ -239,17 +239,19 @@ struct DeskPanelView: View {
     }
 
     private func pullRequestsBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
-        let open = desk.myPrs.filter { board.filter == nil || $0.project == board.filter }.count
+        let project = showsDrafts ? nil : board.filter
+        let open = desk.myPrs.filter { project == nil || $0.project == project }.count
+        let needYou = project == nil ? desk.prs.count : board.pullRequestCount
         return VStack(alignment: .leading, spacing: Self.pullRequestHeaderGap) {
             HStack(spacing: 8) {
                 Text(Self.joined([
                     lang.t("myprs.open", open),
-                    board.pullRequestCount == 0 ? nil : lang.t("desk.rail.needYou", board.pullRequestCount),
+                    needYou == 0 ? nil : lang.t("desk.rail.needYou", needYou),
                 ]))
                 .font(.system(size: 13.5 + offset, weight: .semibold))
                 .foregroundStyle(V6Palette.paper)
                 .lineLimit(1)
-                if let name = board.filter {
+                if let name = project {
                     filterChip(name)
                 }
                 Spacer(minLength: 8)

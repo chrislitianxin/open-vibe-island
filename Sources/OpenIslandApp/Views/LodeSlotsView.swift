@@ -53,10 +53,12 @@ struct LodeSlotsView: View {
 
     private var heading: some View {
         HStack(spacing: 8) {
-            Text(monitor.hasLoaded
-                ? lang.t("slots.summary", monitor.slots.filter(\.isRunning).count, monitor.slots.count)
-                : lang.t("slots.loading"))
-                .foregroundStyle(V6Palette.paper)
+            if monitor.lastError == nil || !monitor.slots.isEmpty {
+                Text(monitor.hasLoaded
+                    ? lang.t("slots.summary", monitor.slots.filter(\.isRunning).count, monitor.slots.count)
+                    : lang.t("slots.loading"))
+                    .foregroundStyle(V6Palette.paper)
+            }
             Spacer(minLength: 8)
             if let error = monitor.lastError {
                 Text(error)

@@ -46,8 +46,8 @@ struct LodeSlotsTests {
 
     @Test
     func theBackendAndWorkersCountWhenTheLastUpStartedThem() throws {
-        func slot(_ started: String, worker: Bool, backendUp: Bool) throws -> LodeSlot {
-            let json = #"{"1": {"services": {"py-gpt": {"port": 8180, "listening": true}}, "session": true, "backend": {"url": "http://localhost:3105"}, "temporal": {"workers": {"memory-worker": \#(worker)}}, "last_up": {"services": [\#(started)]}}}"#
+        func slot(_ started: String, worker: Bool, backendUp: Bool, session: Bool = true) throws -> LodeSlot {
+            let json = #"{"1": {"services": {"py-gpt": {"port": 8180, "listening": true}}, "session": \#(session), "backend": {"url": "http://localhost:3105"}, "temporal": {"workers": {"memory-worker": \#(worker)}}, "last_up": {"services": [\#(started)]}}}"#
             let slots = try #require(LodeSlot.parse(statusJSON: Data(json.utf8)) { $0 == 3105 && backendUp })
             return try #require(slots.first)
         }
@@ -58,6 +58,7 @@ struct LodeSlotsTests {
         #expect(up.services.map(\.port) == [8180, 3105, nil])
         #expect(try slot(all, worker: false, backendUp: true).state == .partial)
         #expect(try slot(all, worker: true, backendUp: false).state == .partial)
+        #expect(try slot(all, worker: true, backendUp: true, session: false).services.last?.state == .stopped)
         #expect(try slot(#""py-gpt""#, worker: false, backendUp: false).services.map(\.name) == ["py-gpt"])
     }
 

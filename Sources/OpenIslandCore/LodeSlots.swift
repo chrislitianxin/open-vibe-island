@@ -109,7 +109,8 @@ private extension LodeSlot {
             probed.append(("backend", port, isListening(port)))
         }
         for (name, isUp) in raw.temporal?.workers ?? [:] where started.contains(name) {
-            probed.append((name, nil, isUp))
+            // lode reads a ready file that outlives a killed worker.
+            probed.append((name, nil, isUp && raw.session == true))
         }
         services = probed
             .map { Service(name: $0.name, port: $0.port, state: $0.isUp ? .listening : started.contains($0.name) ? .stopped : .elsewhere) }

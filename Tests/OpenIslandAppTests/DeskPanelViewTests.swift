@@ -531,6 +531,9 @@ struct DeskPanelViewTests {
         #expect(columns[.fix]?.map { $0.action?.verb } == [.fix, nil, .open])
         #expect(columns[.fix]?.map(\.needsYou) == [true, true, true])
         #expect(columns[.fix]?.map(\.reason) == [.fixChecks, nil, .requestReview])
+        #expect(columns[.waiting]?.map { $0.ageHours == nil } == [true, false, false])
+        #expect(columns[.waiting]?.map(\.reason) == [.requestReview, nil, nil])
+        #expect(columns[.merge]?.map(\.reason) == [nil])
         #expect(columns[.merge]?.map { $0.action?.verb } == [.merge])
         #expect(columns[.merged]?.map(\.title) == ["Today", "Earlier"])
 

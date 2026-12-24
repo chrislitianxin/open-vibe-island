@@ -28,7 +28,7 @@ struct LodeSlotMonitorTests {
         let failing = try fakeLode("exit 3")
         let garbled = try fakeLode("echo hello")
         let slow = try fakeLode("exec sleep 5")
-        let explained = try fakeLode(#"echo '{"error": "run lode init"}'; exit 1"#)
+        let explained = try fakeLode(#"echo '{"ok": false, "exit_code": 1, "error": "run lode init"}'; exit 1"#)
         #expect(LodeSlotMonitor.readStatus(executable: explained) == .failure(.init(message: "run lode init")))
         defer { for url in [good, failing, garbled, slow, explained] { try? FileManager.default.removeItem(at: url) } }
 
@@ -77,9 +77,13 @@ struct LodeSlotMonitorTests {
         }
         let port = Int(UInt16(bigEndian: address.sin_port))
         #expect(!LodeSlotMonitor.isListening(on: port))
-        listen(descriptor, 1)
+        listen(descriptor, 16)
         #expect(LodeSlotMonitor.isListening(on: port))
         #expect(!LodeSlotMonitor.isListening(on: 70000))
+
+        let lode = try fakeLode(#"echo '{"1": {"services": {}, "backend": {"url": "http://localhost:\#(port)"}, "last_up": {"services": ["backend"]}}}'"#)
+        defer { try? FileManager.default.removeItem(at: lode) }
+        #expect(try LodeSlotMonitor.readStatus(executable: lode).get().map(\.state) == [.up])
     }
 
     @Test
@@ -95,6 +99,8 @@ struct LodeSlotMonitorTests {
         defer { try? FileManager.default.removeItem(at: folder) }
         let binary = folder.appendingPathComponent("ffmpeg")
         try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: binary)
+        let signing = try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["-f", "-s", "-", binary.path])
+        signing.waitUntilExit()
         let process = Process()
         process.executableURL = binary
         process.arguments = ["30"]

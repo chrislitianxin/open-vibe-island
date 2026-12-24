@@ -160,11 +160,19 @@ final class LodeSlotMonitor {
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = port.bigEndian
         address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        return withUnsafePointer(to: &address) { pointer in
+        _ = fcntl(descriptor, F_SETFL, O_NONBLOCK)
+        let connected = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
                 connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
             }
         }
+        if connected { return true }
+        guard errno == EINPROGRESS else { return false }
+        var waiting = pollfd(fd: descriptor, events: Int16(POLLOUT), revents: 0)
+        guard poll(&waiting, 1, 500) == 1 else { return false }
+        var failure: Int32 = 0
+        var length = socklen_t(MemoryLayout<Int32>.size)
+        return getsockopt(descriptor, SOL_SOCKET, SO_ERROR, &failure, &length) == 0 && failure == 0
     }
 
     nonisolated static func searchPath(environment: [String: String] = ProcessInfo.processInfo.environment) -> [String] {
@@ -214,7 +222,8 @@ final class LodeSlotMonitor {
             return .failure(StatusError(message: "lode status did not answer in \(Int(timeout)) s"))
         }
         guard process.terminationStatus == 0 else {
-            let reason = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
+            struct Failure: Decodable { var error: String? }
+            let reason = (try? JSONDecoder().decode(Failure.self, from: data))?.error
             return .failure(StatusError(message: reason ?? "lode status exited \(process.terminationStatus)"))
         }
         guard let slots = LodeSlot.parse(statusJSON: data, isListening: isListening) else {
