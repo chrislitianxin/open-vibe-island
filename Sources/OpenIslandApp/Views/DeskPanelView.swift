@@ -36,7 +36,7 @@ struct DeskPanelView: View {
             self = switch tab {
             case .reviews: .reviews
             case .pullRequests: .pullRequests
-            case .desk, .sessions, .week: .desk
+            case .desk, .sessions, .week, .slots: .desk
             }
         }
     }
@@ -57,6 +57,7 @@ struct DeskPanelView: View {
     @State private var expanded: String?
     @State private var showsAllQuestions = false
     @State private var openGroups: Set<String> = []
+    @State private var showsDrafts = false
 
     private var offset: CGFloat { IslandTextScale.offset }
     private var amber: Color { IslandDesignPalette.Status.waitingForAnswer }
@@ -238,29 +239,56 @@ struct DeskPanelView: View {
     }
 
     private func pullRequestsBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
-        let mine = scrolling {
-            VStack(alignment: .leading, spacing: 0) {
-                pullRequestsHeading(board, desk: desk)
-                pullRequestsCard(board, desk: desk)
-                inReviewHeading(desk).padding(.top, Self.sectionGap)
-                inReviewCard(desk, project: board.filter)
+        VStack(alignment: .leading, spacing: Self.pullRequestHeaderGap) {
+            HStack(spacing: 8) {
+                Text(Self.joined([
+                    lang.t("myprs.open", desk.myPrs.count),
+                    desk.prs.isEmpty ? nil : lang.t("desk.rail.needYou", desk.prs.count),
+                ]))
+                .font(.system(size: 13.5 + offset, weight: .semibold))
+                .foregroundStyle(V6Palette.paper)
+                .lineLimit(1)
+                if let name = board.filter {
+                    filterChip(name)
+                }
+                Spacer(minLength: 8)
                 freshness(desk, now: now)
+                pullRequestViewSwitch
             }
-        }
-        let drafts = DeskDraftsView(store: store, lang: lang, sideInset: 0, onOpen: onOpen)
-        return Group {
-            if layout == .stack {
-                VStack(alignment: .leading, spacing: Self.sectionGap) {
-                    mine
-                    drafts
-                }
+            .frame(height: Self.headingHeight)
+            if showsDrafts {
+                DeskDraftsView(store: store, lang: lang, sideInset: 0, onOpen: onOpen)
             } else {
-                HStack(alignment: .top, spacing: Self.columnGap) {
-                    mine
-                    drafts
-                }
+                DeskPullRequestBoard(
+                    columns: DeskPullRequestBoard.columns(desk, project: board.filter, now: now),
+                    lang: lang,
+                    fits: layout == .columns,
+                    onOpen: onOpen
+                )
             }
         }
+    }
+
+    private var pullRequestViewSwitch: some View {
+        HStack(spacing: 2) {
+            ForEach([false, true], id: \.self) { drafts in
+                let isSelected = showsDrafts == drafts
+                Button { showsDrafts = drafts } label: {
+                    Text(lang.t(drafts ? "myprs.view.drafts" : "myprs.view.board"))
+                        .font(.system(size: 11 + offset, weight: .medium))
+                        .foregroundStyle(V6Palette.paper.opacity(isSelected ? 0.95 : 0.6))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(V6Palette.paper.opacity(isSelected ? 0.14 : 0), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(V6Palette.paper.opacity(0.06), in: Capsule())
+        .fixedSize()
     }
 
     private func column<Heading: View, Rows: View>(
@@ -285,6 +313,7 @@ struct DeskPanelView: View {
     }
 
     static let stripGap: CGFloat = 16
+    static let pullRequestHeaderGap: CGFloat = 8
     static let sectionGap: CGFloat = 16
     static var stripHeight: CGFloat { 54 + IslandTextScale.lineGrowth }
     static var mergedWidth: CGFloat { 210 + IslandTextScale.offset * 8 }
@@ -627,34 +656,6 @@ struct DeskPanelView: View {
         }
     }
 
-    private func pullRequestsHeading(_ board: DeskBoard, desk: DeskFile) -> some View {
-        sectionHeading(lang.t("desk.prs.needsYou"), detail: board.pullRequestCount > 0 ? "\(board.pullRequestCount)" : "")
-    }
-
-    private func pullRequestsCard(_ board: DeskBoard, desk: DeskFile) -> some View {
-        let items = board.merge + board.fix + board.other + Self.draftItems(desk, project: board.filter)
-        return DeskCard {
-            if items.isEmpty {
-                quiet(lang.t("desk.prs.none"))
-            }
-            cardRows(items)
-        }
-    }
-
-    private func inReviewHeading(_ desk: DeskFile) -> some View {
-        sectionHeading(lang.t("desk.prs.inReview"), detail: lang.t("desk.prs.inReview.detail"))
-    }
-
-    private func inReviewCard(_ desk: DeskFile, project: String?) -> some View {
-        let items = Self.inReviewItems(desk, project: project)
-        return DeskCard {
-            if items.isEmpty {
-                quiet(lang.t("desk.prs.inReview.none"))
-            }
-            cardRows(items)
-        }
-    }
-
     private func cardRows(_ items: [DeskItem]) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
             if index > 0 {
@@ -803,43 +804,6 @@ struct DeskPanelView: View {
     static let shownWaiting = 8
     static let shownClosed = 5
 
-    /// Recently touched drafts no review pass has seen. Every other draft is in the drafts half of the tab.
-    static func draftItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
-        desk.myPrs
-            .filter { $0.stage == "draft" && (project == nil || $0.project == project) }
-            .filter { $0.promote != true && $0.review == nil && ($0.idle ?? .infinity) <= unreviewedDraftDays }
-            .sorted { ($0.idle ?? 0) < ($1.idle ?? 0) }
-            .prefix(unreviewedDraftCount)
-            .map { pr in
-                ownItem(pr, .unreviewedDraft, reviewSessionURL(prURL: pr.url).map { .init(verb: .review, url: $0) })
-            }
-    }
-
-    /// Your PRs that wait on reviewers, longest idle first.
-    static func inReviewItems(_ desk: DeskFile, project: String? = nil) -> [DeskItem] {
-        desk.myPrs
-            .filter { $0.stage == "waiting" && (project == nil || $0.project == project) }
-            .sorted { ($0.idle ?? 0) > ($1.idle ?? 0) }
-            .map { ownItem($0, .inReview, nil) }
-    }
-
-    private static func ownItem(_ pr: DeskFile.MyPullRequest, _ reason: DeskItem.PullRequestAction, _ action: DeskItem.Action?) -> DeskItem {
-        DeskItem(
-            id: "own-\(pr.url)",
-            kind: .pullRequest,
-            title: pr.title,
-            meta: .pullRequest(ref: pr.ref, reason: reason),
-            primary: action,
-            more: URL(string: pr.url).map { [.init(verb: .openOnGitHub, url: $0)] } ?? [],
-            openURL: URL(string: pr.url),
-            project: pr.project,
-            idleDays: pr.idle
-        )
-    }
-
-    static let unreviewedDraftDays: Double = 2
-    static let unreviewedDraftCount = 3
-
     // MARK: - Helpers
 
     /// Your open PRs, least recently updated first: the stale ones lead.
@@ -863,7 +827,7 @@ struct DeskPanelView: View {
         case .fixChecks: fixChecksSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
         case .resolveConflict: resolveConflictSessionURL(prURL: url).map { .init(verb: .fix, url: $0) }
         case .addressReview: addressSessionURL(prURL: url).map { .init(verb: .addressFeedback, url: $0) }
-        case .requestReview, .unreviewedDraft, .inReview, .other: URL(string: url).map { .init(verb: .open, url: $0) }
+        case .requestReview, .other: URL(string: url).map { .init(verb: .open, url: $0) }
         }
     }
 
@@ -1045,11 +1009,9 @@ struct DeskPanelView: View {
             let body = layout == .stack ? mine + sectionGap + others : max(mine, others)
             return errors + 18 + min(body + fadeHeight, boardMaxHeight)
         case .pullRequests:
-            let needs = board.merge + board.fix + board.other + draftItems(desk)
-            let mine = headingHeight + cardHeight(needs) + sectionGap + headingHeight + cardHeight(inReviewItems(desk))
-                + freshnessHeight + fadeHeight
-            let drafts = DeskDraftsView.estimatedHeight(for: result, width: layout == .stack ? width : width / 2)
-            let body = layout == .stack ? mine + sectionGap + drafts : max(mine, drafts)
+            let columns = DeskPullRequestBoard.estimatedHeight(DeskPullRequestBoard.columns(desk))
+            let drafts = DeskDraftsView.estimatedHeight(for: result, width: width)
+            let body = headingHeight + pullRequestHeaderGap + max(columns, drafts)
             return errors + 18 + min(body, boardMaxHeight)
         }
     }
@@ -1059,19 +1021,19 @@ struct DeskItem: Identifiable, Equatable {
     enum Kind: Equatable { case question, pullRequest, review }
 
     enum Verb: Equatable {
-        case answer, merge, fix, review, rereview, open, addressFeedback, openOnGitHub, openSession
+        case answer, merge, fix, review, rereview, promote, open, addressFeedback, openOnGitHub, openSession
 
         /// Starts a new Claude Code session, so it needs a `claude://` handler.
         var startsSession: Bool {
             switch self {
-            case .merge, .fix, .review, .rereview, .addressFeedback: true
+            case .merge, .fix, .review, .rereview, .promote, .addressFeedback: true
             case .answer, .open, .openOnGitHub, .openSession: false
             }
         }
     }
 
     enum PullRequestAction: Equatable {
-        case merge, fixChecks, resolveConflict, addressReview, requestReview, unreviewedDraft, inReview, other
+        case merge, fixChecks, resolveConflict, addressReview, requestReview, other
 
         /// `desk.py`'s action labels.
         init(rawAction: String) {
@@ -1089,7 +1051,7 @@ struct DeskItem: Identifiable, Equatable {
             switch self {
             case .merge: 0
             case .fixChecks, .resolveConflict, .addressReview: 1
-            case .requestReview, .unreviewedDraft, .inReview, .other: 2
+            case .requestReview, .other: 2
             }
         }
     }
@@ -1198,6 +1160,7 @@ extension DeskItem.Verb {
         case .fix: lang.t("desk.verb.fix")
         case .review: lang.t("desk.review.start")
         case .rereview: lang.t("desk.review.again")
+        case .promote: lang.t("drafts.promote")
         case .open: lang.t("desk.verb.open")
         case .addressFeedback: lang.t("desk.menu.address")
         case .openOnGitHub: lang.t("desk.menu.openGitHub")

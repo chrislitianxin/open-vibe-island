@@ -325,8 +325,10 @@ final class AppModel {
             UserDefaults.standard.set(deskTabEnabled, forKey: Self.deskTabEnabledDefaultsKey)
             if deskTabEnabled {
                 desk.start()
+                lode.start()
             } else {
                 desk.stop()
+                lode.stop()
                 islandPanelTab = .sessions
             }
             refreshOverlayPlacementIfVisible()
@@ -339,6 +341,12 @@ final class AppModel {
         }
     }
     let desk = DeskStore()
+    let lode = LodeSlotMonitor()
+
+    /// Live sessions by the lode slot whose worktree they work in.
+    var lodeSlotOwners: [Int: [AgentSession]] {
+        LodeSlotOwner.sessions(surfacedSessions, in: lode.slots)
+    }
 
     /// The Desk tab never takes over a panel a notification opened.
     var showsIslandPanelTabSwitch: Bool {
@@ -787,6 +795,11 @@ final class AppModel {
         overlay.appModel = self
         desk.onChange = { [weak self] in
             guard self?.islandPanelTab != .sessions else { return }
+            self?.refreshOverlayPlacementIfVisible()
+        }
+        lode.isPanelOpen = { [weak self] in self?.notchStatus == .opened }
+        lode.onChange = { [weak self] in
+            guard self?.islandPanelTab == .slots else { return }
             self?.refreshOverlayPlacementIfVisible()
         }
         overlay.restoreDisplayPreference()
@@ -1531,6 +1544,7 @@ final class AppModel {
         promptHotKeys.start()
         if deskTabEnabled {
             desk.start()
+            lode.start()
         }
 
         if loadRuntimeState {

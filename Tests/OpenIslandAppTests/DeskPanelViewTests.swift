@@ -497,26 +497,41 @@ struct DeskPanelViewTests {
     }
 
     @Test
-    func myPullRequestsListRecentUnreviewedDraftsAndWhatWaitsOnReviewers() throws {
+    func pullRequestBoardColumnsFollowStagesAndCarryTheirAction() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = try #require(DeskFile.parseTimestamp("2026-12-11T12:00:00Z"))
         let desk = try Self.desk(#"""
-        {"schema": 1, "at": "2026-12-02T10:00:00Z",
+        {"schema": 1, "at": "2026-12-11T12:00:00Z",
          "myPrs": [
           {"ref": "w#1", "url": "https://github.com/o/w/pull/1", "title": "Old draft", "stage": "draft", "idle": 9},
           {"ref": "w#2", "url": "https://github.com/o/w/pull/2", "title": "Reviewed", "stage": "draft", "idle": 0.1, "review": {"at": "t"}},
           {"ref": "w#3", "url": "https://github.com/o/w/pull/3", "title": "Fresh", "stage": "draft", "idle": 1, "project": "P"},
           {"ref": "w#4", "url": "https://github.com/o/w/pull/4", "title": "Ready", "stage": "draft", "idle": 5, "promote": true},
-          {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Fresher", "stage": "draft", "idle": 0.2},
-          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Waiting", "stage": "waiting", "idle": 0.1},
-          {"ref": "w#7", "url": "https://github.com/o/w/pull/7", "title": "Waiting longer", "stage": "waiting", "idle": 7, "project": "P"}]}
+          {"ref": "w#5", "url": "https://github.com/o/w/pull/5", "title": "Waiting", "stage": "waiting", "idle": 0.1},
+          {"ref": "w#6", "url": "https://github.com/o/w/pull/6", "title": "Waiting longer", "stage": "waiting", "idle": 7, "project": "P"},
+          {"ref": "w#7", "url": "https://github.com/o/w/pull/7", "title": "Nobody asked", "stage": "waiting", "action": "Request review"},
+          {"ref": "w#8", "url": "https://github.com/o/w/pull/8", "title": "Broken", "stage": "fix", "action": "Fix CI"},
+          {"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Go", "stage": "merge", "action": "Merge"},
+          {"ref": "w#10", "url": "https://github.com/o/w/pull/10", "title": "Odd", "stage": "unknown"},
+          {"ref": "w#11", "url": "https://github.com/o/w/pull/11", "title": "Odd merged", "stage": "merged"}],
+         "merged": [
+          {"ref": "w#12", "url": "https://github.com/o/w/pull/12", "title": "Earlier", "mergedAt": "2026-12-08T10:00:00Z", "project": "P"},
+          {"ref": "w#13", "url": "https://github.com/o/w/pull/13", "title": "Today", "mergedAt": "2026-12-11T10:00:00Z"},
+          {"ref": "w#14", "url": "https://github.com/o/w/pull/14", "title": "Last week", "mergedAt": "2026-12-01T10:00:00Z"}]}
         """#)
-        let items = DeskPanelView.draftItems(desk)
-        #expect(items.map(\.title) == ["Fresher", "Fresh"])
-        #expect(items.map { $0.primary?.verb } == [.review, .review])
-        let waiting = DeskPanelView.inReviewItems(desk)
-        #expect(waiting.map(\.title) == ["Waiting longer", "Waiting"])
-        #expect(waiting.allSatisfy { $0.primary == nil && $0.pullRequestAction == .inReview })
-        #expect(DeskPanelView.inReviewItems(desk, project: "P").map(\.title) == ["Waiting longer"])
-        #expect(DeskPanelView.draftItems(desk, project: "P").map(\.title) == ["Fresh"])
+        let columns = DeskPullRequestBoard.columns(desk, now: now, calendar: calendar)
+        #expect(columns[.draft]?.map(\.title) == ["Ready", "Reviewed", "Fresh", "Old draft"])
+        #expect(columns[.draft]?.map { $0.action?.verb } == [.promote, nil, .review, nil])
+        #expect(columns[.waiting]?.map(\.title) == ["Nobody asked", "Waiting longer", "Waiting"])
+        #expect(columns[.waiting]?.map { $0.action?.verb } == [.open, nil, nil])
+        #expect(columns[.waiting]?.map(\.needsYou) == [true, false, false])
+        #expect(columns[.fix]?.map { $0.action?.verb } == [.fix])
+        #expect(columns[.merge]?.map { $0.action?.verb } == [.merge])
+        #expect(columns[.merged]?.map(\.title) == ["Today", "Earlier"])
+
+        let filtered = DeskPullRequestBoard.columns(desk, project: "P", now: now, calendar: calendar)
+        #expect(filtered.values.flatMap { $0 }.map(\.ref).sorted() == ["w#12", "w#3", "w#6"])
     }
 
     @Test

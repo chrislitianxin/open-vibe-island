@@ -289,8 +289,6 @@ struct DeskCardRow: View {
         case .merge: return Badge(symbol: "arrow.triangle.merge", color: green)
         case .fixChecks, .resolveConflict: return Badge(symbol: "exclamationmark.triangle", color: amber)
         case .addressReview: return Badge(symbol: "text.bubble", color: amber)
-        case .unreviewedDraft: return Badge(symbol: "pencil", color: quiet)
-        case .inReview: return Badge(symbol: "clock", color: quiet)
         case .requestReview, .other: return Badge(symbol: "arrow.up.right", color: quiet)
         case nil:
             let name = item.author ?? ""
@@ -353,8 +351,7 @@ struct DeskCardRow: View {
     static func detail(for item: DeskItem, lang: LanguageManager) -> String {
         switch item.meta {
         case let .pullRequest(ref, reason):
-            let idle = reason == .inReview ? item.idleDays.map { lang.t("desk.reason.idle", DeskPanelView.compactAge(hours: $0 * 24)) } : nil
-            return DeskPanelView.joined([ref, reasonText(reason, lang: lang), idle])
+            return DeskPanelView.joined([ref, reasonText(reason, lang: lang)])
         case let .review(ref, author, hours):
             let age = hours.map { DeskPanelView.compactAge(hours: $0) }
             let note = item.result?.stale == true && item.track == .requested
@@ -373,8 +370,6 @@ struct DeskCardRow: View {
         case .resolveConflict: lang.t("desk.reason.conflict")
         case .addressReview: lang.t("desk.reason.address")
         case .requestReview: lang.t("desk.reason.requestReview")
-        case .inReview: lang.t("desk.reason.inReview")
-        case .unreviewedDraft: lang.t("desk.reason.unreviewedDraft")
         case .other: lang.t("desk.reason.other")
         }
     }

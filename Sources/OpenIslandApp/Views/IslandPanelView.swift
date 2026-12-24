@@ -300,6 +300,7 @@ struct IslandPanelView: View {
             mode: model.islandClosedMode,
             label: layout == .external ? model.islandClosedLabel() : nil,
             rightSlot: model.islandClosedRightSlotContent(),
+            slots: model.lode.summary,
             layout: layout,
             height: closedNotchHeight,
             physicalNotchWidth: layout == .macbook ? physicalNotchWidth : 0,
@@ -469,6 +470,9 @@ struct IslandPanelView: View {
             panelTabButton(.reviews, title: lang.t("island.panelTab.reviews"), badge: badges.reviews)
             panelTabButton(.pullRequests, title: lang.t("island.panelTab.prs"), badge: badges.pullRequests)
             panelTabButton(.week, title: lang.t("island.panelTab.week"), badge: 0)
+            if model.lode.isAvailable {
+                panelTabButton(.slots, title: lang.t("island.panelTab.slots"), badge: 0)
+            }
         }
         .padding(2)
         .background(.white.opacity(0.06), in: Capsule())
@@ -506,6 +510,15 @@ struct IslandPanelView: View {
                         lang: lang,
                         sideInset: sessionListSideInset,
                         onOpen: { model.openDeskLink($0) }
+                    )
+                case .slots:
+                    LodeSlotsView(
+                        monitor: model.lode,
+                        owners: model.lodeSlotOwners,
+                        lang: lang,
+                        sideInset: sessionListSideInset,
+                        onOpen: { model.openDeskLink($0) },
+                        onJump: { model.jumpToSession($0) }
                     )
                 case .desk, .reviews, .pullRequests, .sessions:
                     DeskPanelView(

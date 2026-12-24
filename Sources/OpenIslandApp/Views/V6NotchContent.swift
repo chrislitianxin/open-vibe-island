@@ -200,6 +200,45 @@ private struct AgentsGridWaitingTile: View {
     }
 }
 
+// MARK: - Lode slots renderer
+
+/// "S 5/7", then a red dot naming the slots being recorded.
+struct V6LodeSlotsView: View {
+    static let recordingTint = Color(red: 1, green: 92.0 / 255.0, blue: 87.0 / 255.0)
+
+    let summary: LodeSlotSummary
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let text = summary.slotText {
+                label(text).foregroundStyle(V6Palette.paper.opacity(0.72))
+            }
+            if summary.isRecording {
+                HStack(spacing: 3) {
+                    Circle().fill(Self.recordingTint).frame(width: 6, height: 6)
+                    if !summary.recordingText.isEmpty {
+                        label(summary.recordingText).foregroundStyle(Self.recordingTint)
+                    }
+                }
+            }
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    static func intrinsicWidth(of summary: LodeSlotSummary) -> CGFloat {
+        let text = CGFloat(summary.slotText?.count ?? 0) * 7.2
+        guard summary.isRecording else { return text }
+        let slots = CGFloat(summary.recordingText.count) * 7.2
+        return text + (text > 0 ? 5 : 0) + 6 + (slots > 0 ? 3 + slots : 0)
+    }
+}
+
 // MARK: - Center label renderer
 
 struct V6CenterLabelView: View {
@@ -227,6 +266,8 @@ struct V6ClosedPill: View {
     var mode: UnifiedBars.Mode
     var label: String?          // suppressed automatically in MacBook layout
     var rightSlot: IslandRightSlotContent?
+    /// The MacBook wings have no room for the count, so there only the recording dot shows, on the glyph.
+    var slots: LodeSlotSummary? = nil
     var layout: V6ClosedLayout
     var height: CGFloat = 32
 
@@ -252,6 +293,7 @@ struct V6ClosedPill: View {
     // Minimum breathing room between the center label (or glyph, when no
     // label) and the right-slot content so they never touch at small widths.
     private static let innerGap: CGFloat = 6
+    private static let slotsGap: CGFloat = 10
 
     var resolvedWidth: CGFloat {
         switch layout {
@@ -261,7 +303,8 @@ struct V6ClosedPill: View {
             let rightWidth = rightSlot.map { V6RightSlotView.intrinsicWidth(of: $0) } ?? 0
             let labelBlock = label == nil ? 0 : 6 + labelWidth
             let rightBlock = rightSlot == nil ? 0 : Self.innerGap + rightWidth
-            return max(minWidth, pad * 2 + glyphWidth + labelBlock + rightBlock)
+            let slotsBlock = slots.map { Self.slotsGap + V6LodeSlotsView.intrinsicWidth(of: $0) } ?? 0
+            return max(minWidth, pad * 2 + glyphWidth + labelBlock + slotsBlock + rightBlock)
         case .macbook:
             return 44 + physicalNotchWidth + 44
         }
@@ -286,7 +329,13 @@ struct V6ClosedPill: View {
                         .transition(.opacity.combined(with: .move(edge: .leading)))
                 }
 
-                Spacer(minLength: Self.innerGap)
+                if let slots {
+                    V6LodeSlotsView(summary: slots)
+                        .padding(.leading, Self.slotsGap)
+                        .transition(.opacity)
+                }
+
+                Spacer(minLength: rightSlot == nil ? 0 : Self.innerGap)
 
                 if let rightSlot {
                     V6RightSlotView(content: rightSlot)
@@ -301,6 +350,7 @@ struct V6ClosedPill: View {
             value: AnyHashable([
                 AnyHashable(label ?? ""),
                 AnyHashable(rightSlot.map(RightSlotKey.init) ?? .none),
+                AnyHashable(slots),
                 AnyHashable(mode),
             ])
         )
@@ -316,6 +366,11 @@ struct V6ClosedPill: View {
             HStack(spacing: 0) {
                 UnifiedBars(mode: mode, size: 24)
                     .frame(width: 24, height: 24)
+                    .overlay(alignment: .topTrailing) {
+                        if slots?.isRecording == true {
+                            Circle().fill(V6LodeSlotsView.recordingTint).frame(width: 6, height: 6)
+                        }
+                    }
 
                 Spacer(minLength: 0)
 
