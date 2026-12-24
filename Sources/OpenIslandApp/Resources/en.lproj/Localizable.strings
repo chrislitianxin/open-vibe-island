@@ -418,9 +418,9 @@
 "slots.state.stopped" = "Stopped";
 "slots.state.down" = "Down";
 "slots.lastUsed" = "last used %@ ago";
-"slots.service.listening" = "%@ is listening on :%d";
-"slots.service.stopped" = "%@ was started and :%d is closed";
-"slots.service.elsewhere" = "%@ was not started on this slot (:%d)";
+"slots.service.listening" = "%@ is running";
+"slots.service.stopped" = "%@ was started and is not running";
+"slots.service.elsewhere" = "%@ was not started on this slot";
 "slots.take.processing" = "Processing";
 "slots.take.failed" = "Processing failed";
 "slots.take.stopped" = "Show raw take";
@@ -428,3 +428,7 @@
 "slots.copyDown" = "Copy “lode down %d”";
 "slots.copyWebPath" = "Copy web path";
 "slots.copyPyGPTPath" = "Copy py-gpt path";
+"myprs.reason.resolveConflict" = "conflict";
+"myprs.reason.fixChecks" = "checks";
+"myprs.reason.addressReview" = "changes";
+"myprs.reason.requestReview" = "no reviewer";

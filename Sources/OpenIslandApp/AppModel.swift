@@ -343,7 +343,6 @@ final class AppModel {
     let desk = DeskStore()
     let lode = LodeSlotMonitor()
 
-    /// Live sessions by the lode slot whose worktree they work in.
     var lodeSlotOwners: [Int: [AgentSession]] {
         LodeSlotOwner.sessions(surfacedSessions, in: lode.slots)
     }

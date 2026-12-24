@@ -63,6 +63,7 @@ struct LodeSlotsView: View {
                     .foregroundStyle(IslandDesignPalette.Status.waitingForAnswer)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .help(error)
             }
         }
         .font(.system(size: 12 + offset, weight: .semibold))
@@ -147,7 +148,7 @@ struct LodeSlotsView: View {
             .frame(width: 6, height: 6)
             Text(Self.shortName(service.name)).foregroundStyle(quiet).fixedSize()
         }
-        .help(lang.t("slots.service.\(service.state)", service.name, service.port))
+        .help(lang.t("slots.service.\(service.state.rawValue)", service.name + (service.port.map { " :\($0)" } ?? "")))
     }
 
     private func ownerButton(_ session: AgentSession, more: Int) -> some View {
@@ -241,12 +242,11 @@ struct LodeSlotsView: View {
                 other.append(take)
             }
         }
-        return (bySlot, other)
+        return (bySlot.mapValues { $0.filter { $0.phase == .recording } + $0.filter { $0.phase != .recording } }, other)
     }
 
     static func title(_ slot: LodeSlot) -> String? { name(slot.web) ?? name(slot.pyGPT) }
 
-    /// The branch, else the worktree's folder name.
     static func name(_ binding: LodeSlot.Binding?) -> String? {
         binding.map { $0.branch ?? URL(fileURLWithPath: $0.path).lastPathComponent }
     }
@@ -257,6 +257,8 @@ struct LodeSlotsView: View {
         case "gateway": "gw"
         case "internal-mcp": "mcp"
         case "py-gpt": "gpt"
+        case "backend": "be"
+        case "memory-worker": "worker"
         default: service
         }
     }

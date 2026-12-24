@@ -15,7 +15,7 @@ struct DeskPullRequestBoard: View {
         var title: String
         var ref: String
         var ageHours: Double?
-        var lacksReviewer = false
+        var reason: DeskItem.PullRequestAction?
         var needsYou = false
         var action: DeskItem.Action?
         var menu: [DeskItem.Action] = []
@@ -120,16 +120,17 @@ struct DeskPullRequestBoard: View {
             HStack(spacing: 6) {
                 Text(DeskPanelView.joined([
                     card.ref,
-                    card.lacksReviewer ? lang.t("desk.reason.requestReview")
-                        : card.ageHours.map { DeskPanelView.compactAge(hours: $0) },
+                    card.reason.map { lang.t("myprs.reason.\($0)") }
+                        ?? card.ageHours.map { DeskPanelView.compactAge(hours: $0) },
                 ]))
                 .font(.system(size: 11 + offset))
                 .foregroundStyle(V6Palette.paper.opacity(0.6))
                 .lineLimit(1)
+                .truncationMode(.tail)
                 Spacer(minLength: 4)
                 if let action = card.action, canStart || !action.verb.startsSession {
                     Button { onOpen(action.url) } label: {
-                        Text(action.verb.label(lang))
+                        Text(action.verb == .addressFeedback ? lang.t("desk.verb.address") : action.verb.label(lang))
                             .font(.system(size: 11.5 + offset, weight: .medium))
                             .foregroundStyle(V6Palette.paper)
                             .lineLimit(1)
@@ -232,8 +233,8 @@ struct DeskPullRequestBoard: View {
             id: pr.url,
             title: pr.title,
             ref: pr.ref,
-            ageHours: pr.age.map { $0 * 24 },
-            lacksReviewer: lacksReviewer,
+            ageHours: (stage == .draft || stage == .waiting ? pr.idle : pr.age).map { $0 * 24 },
+            reason: lacksReviewer ? .requestReview : stage == .fix && reason != .other ? reason : nil,
             needsYou: stage.needsYou || lacksReviewer,
             action: action,
             menu: DeskPanelView.pullRequestMenu(reason, url: pr.url, primary: action),

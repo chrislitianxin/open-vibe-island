@@ -417,9 +417,9 @@
 "slots.state.stopped" = "已停止";
 "slots.state.down" = "已關閉";
 "slots.lastUsed" = "%@ 前使用";
-"slots.service.listening" = "%@ 正在監聽 :%d";
-"slots.service.stopped" = "%@ 已啟動過，但 :%d 已關閉";
-"slots.service.elsewhere" = "%@ 未在此插槽啟動（:%d）";
+"slots.service.listening" = "%@ 正在執行";
+"slots.service.stopped" = "%@ 已啟動過，但現在未執行";
+"slots.service.elsewhere" = "%@ 未在此插槽啟動";
 "slots.take.processing" = "處理中";
 "slots.take.failed" = "處理失敗";
 "slots.take.stopped" = "顯示原始錄影";
@@ -427,3 +427,7 @@
 "slots.copyDown" = "複製「lode down %d」";
 "slots.copyWebPath" = "複製 web 路徑";
 "slots.copyPyGPTPath" = "複製 py-gpt 路徑";
+"myprs.reason.resolveConflict" = "衝突";
+"myprs.reason.fixChecks" = "檢查";
+"myprs.reason.addressReview" = "需修改";
+"myprs.reason.requestReview" = "無審查者";

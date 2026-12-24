@@ -514,7 +514,9 @@ struct DeskPanelViewTests {
           {"ref": "w#8", "url": "https://github.com/o/w/pull/8", "title": "Broken", "stage": "fix", "action": "Fix CI"},
           {"ref": "w#9", "url": "https://github.com/o/w/pull/9", "title": "Go", "stage": "merge", "action": "Merge"},
           {"ref": "w#10", "url": "https://github.com/o/w/pull/10", "title": "Odd", "stage": "unknown"},
-          {"ref": "w#11", "url": "https://github.com/o/w/pull/11", "title": "Odd merged", "stage": "merged"}],
+          {"ref": "w#11", "url": "https://github.com/o/w/pull/11", "title": "Odd merged", "stage": "merged"},
+          {"ref": "w#15", "url": "https://github.com/o/w/pull/15", "title": "No label", "stage": "fix"},
+          {"ref": "w#16", "url": "https://github.com/o/w/pull/16", "title": "Asked", "stage": "fix", "action": "Request review"}],
          "merged": [
           {"ref": "w#12", "url": "https://github.com/o/w/pull/12", "title": "Earlier", "mergedAt": "2026-12-08T10:00:00Z", "project": "P"},
           {"ref": "w#13", "url": "https://github.com/o/w/pull/13", "title": "Today", "mergedAt": "2026-12-11T10:00:00Z"},
@@ -526,7 +528,9 @@ struct DeskPanelViewTests {
         #expect(columns[.waiting]?.map(\.title) == ["Nobody asked", "Waiting longer", "Waiting"])
         #expect(columns[.waiting]?.map { $0.action?.verb } == [.open, nil, nil])
         #expect(columns[.waiting]?.map(\.needsYou) == [true, false, false])
-        #expect(columns[.fix]?.map { $0.action?.verb } == [.fix])
+        #expect(columns[.fix]?.map { $0.action?.verb } == [.fix, nil, .open])
+        #expect(columns[.fix]?.map(\.needsYou) == [true, true, true])
+        #expect(columns[.fix]?.map(\.reason) == [.fixChecks, nil, .requestReview])
         #expect(columns[.merge]?.map { $0.action?.verb } == [.merge])
         #expect(columns[.merged]?.map(\.title) == ["Today", "Earlier"])
 

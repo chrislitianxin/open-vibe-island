@@ -11,6 +11,8 @@ final class LodeSlotMonitor {
     static let openInterval: TimeInterval = 15
     static let closedInterval: TimeInterval = 60
     nonisolated static let statusTimeout: TimeInterval = 20
+    /// Past this without a good read, the last slot list is dropped.
+    static let staleAfter: TimeInterval = 5 * 60
 
     private(set) var slots: [LodeSlot] = []
     private(set) var recordings: [LodeRecording] = []
@@ -28,6 +30,7 @@ final class LodeSlotMonitor {
     @ObservationIgnored private var recordingsWatcher: DispatchSourceFileSystemObject?
     @ObservationIgnored private var isRefreshing = false
     @ObservationIgnored private var lastRefresh = Date.distantPast
+    @ObservationIgnored private var lastSuccess = Date.distantPast
 
     init(
         findExecutable: @escaping () -> URL? = { LodeSlotMonitor.locateExecutable() },
@@ -88,15 +91,17 @@ final class LodeSlotMonitor {
         }
     }
 
-    private func apply(_ result: Result<[LodeSlot], StatusError>) {
+    func apply(_ result: Result<[LodeSlot], StatusError>, now: Date = .now) {
         var changed = !hasLoaded
         hasLoaded = true
         switch result {
         case let .success(loaded):
+            lastSuccess = now
             if slots != loaded { slots = loaded; changed = true }
             if lastError != nil { lastError = nil; changed = true }
         case let .failure(error):
             if lastError != error.message { lastError = error.message; changed = true }
+            if !slots.isEmpty, now.timeIntervalSince(lastSuccess) > Self.staleAfter { slots = []; changed = true }
         }
         if changed { onChange?() }
     }
@@ -146,6 +151,22 @@ final class LodeSlotMonitor {
         return String(cString: buffer) == "ffmpeg"
     }
 
+    nonisolated static func isListening(on port: Int) -> Bool {
+        guard let port = in_port_t(exactly: port) else { return false }
+        let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return false }
+        defer { close(descriptor) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+            }
+        }
+    }
+
     nonisolated static func searchPath(environment: [String: String] = ProcessInfo.processInfo.environment) -> [String] {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
         return (environment["PATH"] ?? "").split(separator: ":").map(String.init) + [
@@ -193,9 +214,10 @@ final class LodeSlotMonitor {
             return .failure(StatusError(message: "lode status did not answer in \(Int(timeout)) s"))
         }
         guard process.terminationStatus == 0 else {
-            return .failure(StatusError(message: "lode status exited \(process.terminationStatus)"))
+            let reason = (try? JSONDecoder().decode([String: String].self, from: data))?["error"]
+            return .failure(StatusError(message: reason ?? "lode status exited \(process.terminationStatus)"))
         }
-        guard let slots = LodeSlot.parse(statusJSON: data) else {
+        guard let slots = LodeSlot.parse(statusJSON: data, isListening: isListening) else {
             return .failure(StatusError(message: "lode status printed no slot list"))
         }
         return .success(slots)

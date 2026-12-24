@@ -239,11 +239,12 @@ struct DeskPanelView: View {
     }
 
     private func pullRequestsBoard(_ board: DeskBoard, desk: DeskFile, now: Date, layout: Layout) -> some View {
-        VStack(alignment: .leading, spacing: Self.pullRequestHeaderGap) {
+        let open = desk.myPrs.filter { board.filter == nil || $0.project == board.filter }.count
+        return VStack(alignment: .leading, spacing: Self.pullRequestHeaderGap) {
             HStack(spacing: 8) {
                 Text(Self.joined([
-                    lang.t("myprs.open", desk.myPrs.count),
-                    desk.prs.isEmpty ? nil : lang.t("desk.rail.needYou", desk.prs.count),
+                    lang.t("myprs.open", open),
+                    board.pullRequestCount == 0 ? nil : lang.t("desk.rail.needYou", board.pullRequestCount),
                 ]))
                 .font(.system(size: 13.5 + offset, weight: .semibold))
                 .foregroundStyle(V6Palette.paper)

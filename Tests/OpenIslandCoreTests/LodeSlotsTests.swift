@@ -45,6 +45,23 @@ struct LodeSlotsTests {
     }
 
     @Test
+    func theBackendAndWorkersCountWhenTheLastUpStartedThem() throws {
+        func slot(_ started: String, worker: Bool, backendUp: Bool) throws -> LodeSlot {
+            let json = #"{"1": {"services": {"py-gpt": {"port": 8180, "listening": true}}, "session": true, "backend": {"url": "http://localhost:3105"}, "temporal": {"workers": {"memory-worker": \#(worker)}}, "last_up": {"services": [\#(started)]}}}"#
+            let slots = try #require(LodeSlot.parse(statusJSON: Data(json.utf8)) { $0 == 3105 && backendUp })
+            return try #require(slots.first)
+        }
+        let all = #""py-gpt", "backend", "memory-worker""#
+        let up = try slot(all, worker: true, backendUp: true)
+        #expect(up.state == .up)
+        #expect(up.services.map(\.name) == ["py-gpt", "backend", "memory-worker"])
+        #expect(up.services.map(\.port) == [8180, 3105, nil])
+        #expect(try slot(all, worker: false, backendUp: true).state == .partial)
+        #expect(try slot(all, worker: true, backendUp: false).state == .partial)
+        #expect(try slot(#""py-gpt""#, worker: false, backendUp: false).services.map(\.name) == ["py-gpt"])
+    }
+
+    @Test
     func onlyAListeningFrontendHasAnAddress() {
         let slots = Self.parse(Self.status(5, listening: ["frontend"]), Self.status(6, listening: ["gateway"]))
         #expect(slots.map(\.frontendURL?.absoluteString) == ["http://localhost:3501", nil])
@@ -57,6 +74,9 @@ struct LodeSlotsTests {
         #expect(slots[0].pyGPT == .init(path: "/w/b", branch: nil))
         #expect(slots[1].web?.branch == "x")
         #expect(slots[1].pyGPT == nil)
+        let blank = Self.parse(Self.status(4, web: ("", "x"), pygpt: ("/w/d", "")))
+        #expect(blank[0].web == nil)
+        #expect(blank[0].pyGPT == .init(path: "/w/d", branch: nil))
     }
 
     @Test
@@ -64,6 +84,8 @@ struct LodeSlotsTests {
         #expect(Self.parse(#""1": {"services": 4}"#, Self.status(2)).map(\.number) == [2])
         #expect(LodeSlot.parse(statusJSON: Data("lode: no slots".utf8)) == nil)
         #expect(LodeSlot.parse(statusJSON: Data("[]".utf8)) == nil)
+        #expect(LodeSlot.parse(statusJSON: Data(#"{"error": "x"}"#.utf8)) == nil)
+        #expect(LodeSlot.parse(statusJSON: Data("{}".utf8)) == [])
     }
 
     private func session(_ id: String, in folder: String?, updatedAt: Double = 0) -> AgentSession {
@@ -78,7 +100,8 @@ struct LodeSlotsTests {
     func ownersWorkInsideTheSlotsWorktrees() {
         let slots = Self.parse(
             Self.status(1, web: ("/dev/web", "main"), pygpt: ("/dev/py", "main")),
-            Self.status(2, web: ("/dev/web/.claude/worktrees/a", "a"))
+            Self.status(2, web: ("/dev/web/.claude/worktrees/a", "a")),
+            Self.status(3, web: ("/dev/web/nested", "n"))
         )
         let owners = LodeSlotOwner.sessions([
             session("root", in: "/dev/web", updatedAt: 1),
@@ -86,10 +109,11 @@ struct LodeSlotsTests {
             session("py", in: "/dev/py", updatedAt: 2),
             session("nested", in: "/dev/web/.claude/worktrees/a/frontend"),
             session("unbound", in: "/dev/web/.claude/worktrees/b"),
+            session("deep", in: "/dev/web/nested/src"),
             session("sibling", in: "/dev/web-other"),
             session("nowhere", in: nil),
         ], in: slots)
-        #expect(owners.mapValues { $0.map(\.id) } == [1: ["inside", "py", "root"], 2: ["nested"]])
+        #expect(owners.mapValues { $0.map(\.id) } == [1: ["inside", "py", "root"], 2: ["nested"], 3: ["deep"]])
     }
 
     private func take(_ phase: String, url: String? = nil, pid: Int? = 7, updatedAt: Double = 1000) throws -> LodeRecording {
@@ -141,6 +165,8 @@ struct LodeSlotsTests {
         try write("2.json", started: 2)
         try write("3.json", started: 3, phase: "someday")
         try write(".4.json", started: 4)
+        try write("6.tmp", started: 6)
+        try write("7.json", started: 7, phase: "ready")
         try Data("{".utf8).write(to: folder.appendingPathComponent("5.json"))
         #expect(LodeRecording.load(from: folder, now: .now, isRecorderAlive: { _ in true }).map(\.name) == ["2.json", "1.json"])
     }

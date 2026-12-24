@@ -1,22 +1,23 @@
 import Foundation
 
 /// One port-offset slot from `lode status --json`.
-public struct LodeSlot: Equatable, Identifiable, Sendable {
-    public struct Service: Equatable, Sendable {
-        public enum State: Equatable, Sendable {
+public struct LodeSlot: Equatable, Identifiable, Codable, Sendable {
+    public struct Service: Equatable, Codable, Sendable {
+        public enum State: String, Codable, Sendable {
             case listening
-            /// The slot's last `lode up` started it and its port is closed.
+            /// The slot's last `lode up` started it and it no longer runs.
             case stopped
             /// The slot never started it, so slot 0 or staging serves it.
             case elsewhere
         }
 
         public var name: String
-        public var port: Int
+        /// nil for a worker, which listens on no port.
+        public var port: Int?
         public var state: State
     }
 
-    public struct Binding: Equatable, Sendable {
+    public struct Binding: Equatable, Codable, Sendable {
         public var path: String
         /// nil when the worktree is on a detached HEAD or its folder is gone.
         public var branch: String?
@@ -44,19 +45,21 @@ public struct LodeSlot: Equatable, Identifiable, Sendable {
     public var isRunning: Bool { state == .up || state == .partial }
 
     public var frontendURL: URL? {
-        guard let frontend = services.first(where: { $0.name == "frontend" && $0.state == .listening }) else { return nil }
-        return URL(string: "http://localhost:\(frontend.port)")
+        guard let port = services.first(where: { $0.name == "frontend" && $0.state == .listening })?.port else { return nil }
+        return URL(string: "http://localhost:\(port)")
     }
 
-    static let serviceOrder = ["frontend", "gateway", "internal-mcp", "py-gpt"]
+    static let serviceOrder = ["frontend", "gateway", "internal-mcp", "py-gpt", "backend"]
 
     /// Slot 0 is the main stack, not a slot a branch is tested on, so it is left out.
-    /// Returns nil when the output is not lode's status object.
-    public static func parse(statusJSON data: Data) -> [LodeSlot]? {
-        guard let object = try? JSONDecoder().decode([String: Lossy].self, from: data) else { return nil }
+    /// Returns nil when the output is not lode's status object. lode does not probe a slot's
+    /// own backend proxy, so `isListening` does.
+    public static func parse(statusJSON data: Data, isListening: (Int) -> Bool = { _ in false }) -> [LodeSlot]? {
+        guard let object = try? JSONDecoder().decode([String: Lossy].self, from: data),
+              object.isEmpty || object.keys.contains(where: { Int($0) != nil }) else { return nil }
         return object
             .compactMap { key, entry in
-                Int(key).flatMap { number in number == 0 ? nil : entry.raw.map { LodeSlot(number: number, raw: $0) } }
+                Int(key).flatMap { number in number == 0 ? nil : entry.raw.map { LodeSlot(number: number, raw: $0, isListening: isListening) } }
             }
             .sorted { $0.number < $1.number }
     }
@@ -84,27 +87,32 @@ public struct LodeSlot: Equatable, Identifiable, Sendable {
         }
 
         struct LastUp: Decodable { var services: [String]? }
+        struct Backend: Decodable { var url: String? }
+        struct Temporal: Decodable { var workers: [String: Bool]? }
 
         var services: [String: Service]
         var session: Bool?
         var bindings: Bindings?
         var last_up: LastUp?
         var last_used: Double?
+        var backend: Backend?
+        var temporal: Temporal?
     }
 }
 
 private extension LodeSlot {
-    init(number: Int, raw: Raw) {
+    init(number: Int, raw: Raw, isListening: (Int) -> Bool) {
         let started = Set(raw.last_up?.services ?? [])
         self.number = number
-        services = raw.services
-            .map { name, service in
-                Service(
-                    name: name,
-                    port: service.port,
-                    state: service.listening ? .listening : started.contains(name) ? .stopped : .elsewhere
-                )
-            }
+        var probed: [(name: String, port: Int?, isUp: Bool)] = raw.services.map { ($0, $1.port, $1.listening) }
+        if started.contains("backend"), let port = raw.backend?.url.flatMap(URL.init(string:))?.port {
+            probed.append(("backend", port, isListening(port)))
+        }
+        for (name, isUp) in raw.temporal?.workers ?? [:] where started.contains(name) {
+            probed.append((name, nil, isUp))
+        }
+        services = probed
+            .map { Service(name: $0.name, port: $0.port, state: $0.isUp ? .listening : started.contains($0.name) ? .stopped : .elsewhere) }
             .sorted { Self.rank($0.name) < Self.rank($1.name) }
         web = Self.binding(raw.bindings?.web)
         pyGPT = Self.binding(raw.bindings?.pygpt)
@@ -124,8 +132,8 @@ private extension LodeSlot {
 }
 
 /// One take, from the state file demo-recording's `video.py` writes.
-public struct LodeRecording: Equatable, Identifiable, Sendable, Decodable {
-    public enum Phase: String, Sendable, Decodable {
+public struct LodeRecording: Equatable, Identifiable, Codable, Sendable {
+    public enum Phase: String, Codable, Sendable {
         case recording, stopped, processing, ready, failed
     }
 
@@ -171,7 +179,6 @@ public struct LodeRecording: Equatable, Identifiable, Sendable, Decodable {
         return slots.first { $0.services.contains { $0.port == port } }?.number
     }
 
-    /// Newest first. Files that do not parse are skipped.
     public static func load(from directory: URL, now: Date, isRecorderAlive: (Int32) -> Bool) -> [LodeRecording] {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         return files
