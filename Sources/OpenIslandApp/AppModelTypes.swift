@@ -91,6 +91,7 @@ enum IslandPanelTab: String, Sendable {
     case reviews
     case pullRequests = "prs"
     case week
+    case slots
 }
 
 enum IslandSessionGroup: String, CaseIterable, Identifiable, Sendable {

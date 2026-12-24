@@ -1,7 +1,7 @@
 import OpenIslandCore
 import SwiftUI
 
-/// The drafts half of the My PRs tab: drafts whose promote summary is written,
+/// The Drafts view of the My PRs tab: drafts whose promote summary is written,
 /// every draft by age, and the stale groups. Promote and Triage start a Claude Code session;
 /// the app itself changes no PR.
 struct DeskDraftsView: View {

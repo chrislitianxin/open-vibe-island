@@ -553,6 +553,8 @@ final class OverlayPanelController {
             )
         case .week:
             DeskWeekView.estimatedHeight(for: model.desk.result, width: width)
+        case .slots:
+            LodeSlotsView.estimatedHeight(slots: model.lode.slots, recordings: model.lode.recordings)
         case .sessions:
             sessionTabHeight(for: model)
         }
